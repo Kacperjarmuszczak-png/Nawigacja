@@ -1,4 +1,4 @@
-const CACHE = 'nawigacja-v15';
+const CACHE = 'nawigacja-v16';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/mapstyle.js', 'js/app.js', 'js/transit.js', 'version.json',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
@@ -29,4 +29,13 @@ self.addEventListener('fetch', (e) => {
       })
       .catch(() => caches.match(e.request).then((r) => r || caches.match('index.html')))
   );
+});
+
+// Dotknięcie powiadomienia otwiera aplikację
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const c = list[0];
+    return c ? c.focus() : self.clients.openWindow('./');
+  }));
 });

@@ -27,6 +27,7 @@ function delayLevel(min) { return min == null || min <= 1 ? 'green' : min <= 5 ?
 const settings = {
   accent: 'green',
   voice: store.get('voice', true),
+  notif: store.get('notif', false),
   view: store.get('view2', 'map'),
 };
 const accent = () => ACCENTS[settings.accent];
@@ -1457,6 +1458,7 @@ function updateNavUi() {
 
   updateIsland(j);
   updateStatus();
+  checkNotify(j);
 
   // Komunikaty głosowe
   if (step.type !== 'alight' && (step.type !== 'arrive' || distTo > 0)) {
@@ -1485,7 +1487,10 @@ function updateNavUi() {
     $('#nav').classList.add('arrived');
     $('#nav-dist-v').textContent = 'Na miejscu';
     $('#nav-dist-u').textContent = '';
-    if (!nav.announced.has('arrive')) { nav.announced.add('arrive'); speak('Jesteś u celu'); }
+    if (!nav.announced.has('arrive')) {
+      nav.announced.add('arrive'); speak('Jesteś u celu');
+      notify('Jesteś u celu', state.trip?.station || state.dest?.name || '');
+    }
   }
 }
 
@@ -2092,7 +2097,7 @@ function renderFocus() {
   ctx.restore();
 }
 
-/* ---------------- Ustawienia ---------------- */
+/* ---------------- Status i wyspa ---------------- */
 
 /* ---------------- Status punktualności (kolor aplikacji) ---------------- */
 
@@ -2218,6 +2223,78 @@ function renderIslandList(force) {
   }
 }
 
+/* ---------------- Powiadomienia o podróży ---------------- */
+
+const notifSupported = () => 'Notification' in window;
+async function notify(title, body, tag = 'trip') {
+  if (!settings.notif || !notifSupported() || Notification.permission !== 'granted') return;
+  const opt = { body, tag, renotify: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'pl' };
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (reg) await reg.showNotification(title, opt);
+    else new Notification(title, opt);
+  } catch {}
+}
+async function setNotif(on) {
+  if (on) {
+    if (!notifSupported()) {
+      toast(/iPhone|iPad/.test(navigator.userAgent) ? 'Dodaj aplikację do ekranu głównego (Udostępnij → Do ekranu początkowego), potem włącz powiadomienia' : 'Ta przeglądarka nie obsługuje powiadomień', 4200);
+      on = false;
+    } else {
+      let perm = Notification.permission;
+      if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch { perm = 'denied'; } }
+      if (perm !== 'granted') { toast('Powiadomienia zablokowane – zezwól w Ustawieniach iPhone’a', 3500); on = false; }
+    }
+  }
+  settings.notif = on; store.set('notif', on);
+  $('#set-notif').checked = on;
+  $('#nav-notif').classList.toggle('on', on);
+  $('#nav-notif small').textContent = on ? 'Powiadom. wł.' : 'Powiadom.';
+  if (on) notify('Powiadomienia włączone', 'Dam znać o odjeździe, wysiadaniu i opóźnieniach.', 'info');
+}
+$('#set-notif').addEventListener('change', (e) => setNotif(e.target.checked));
+$('#nav-notif').addEventListener('click', () => setNotif(!settings.notif));
+$('#nav-notif').classList.toggle('on', settings.notif);
+
+// Zdarzenia podczas jazdy -> powiadomienia (każde tylko raz)
+function checkNotify(j) {
+  const n = state.nav, route = state.route;
+  if (!n || !settings.notif) return;
+  const now = performance.now();
+  if (now - (n.notifT || 0) < 1000) return;
+  n.notifT = now;
+  n.notified = n.notified || new Set();
+  const once = (key, title, body) => { if (!n.notified.has(key)) { n.notified.add(key); notify(title, body); } };
+  const step = route.steps[j];
+  const eta = $('#nav-eta').textContent;
+  if (route.mode === 'transit' && state.trip && step && step.leg != null) {
+    const l = state.trip.legs[step.leg];
+    const veh = `${VEH[l.mode]?.n || 'Linia'} ${l.line}`;
+    if (step.type === 'board') {
+      const m = n.sim ? simMinTo(step.at) : minsUntil(l.start);
+      if (m <= 5) once('dep' + step.leg, `Odjazd za ${Math.max(0, m)} min · ${veh}`,
+        `${l.track ? 'Peron/tor ' + l.track + ' · ' : ''}${l.from.name} → ${l.headsign || l.to.name}`);
+    } else if (step.type === 'alight') {
+      const dl = l.realtime && l.delayEnd > 0 ? ` (+${l.delayEnd} min)` : '';
+      once('on' + step.leg, `Jedziesz: ${veh}`, `Wysiadasz: ${l.to.name} o ${fmtClock(l.end)}${dl}`);
+      const left = step.stopsAt.filter((a) => a > n.d + 15).length;
+      if (left === 2) once('s2' + step.leg, 'Za 2 stacje wysiadasz', `${l.to.name} · ${fmtClock(l.end)}${dl}`);
+      if (left === 1) once('s1' + step.leg, `Następna stacja: ${l.to.name}`, 'Przygotuj się do wysiadania');
+    }
+  }
+  // Zmiana opóźnienia o co najmniej 2 min
+  const d = currentDelay();
+  if (d != null) {
+    if (n.notifDelay == null) {
+      n.notifDelay = d;
+      if (d > 1) notify(`Opóźnienie +${d} min`, `Przewidywany przyjazd ${eta}`);
+    } else if (Math.abs(d - n.notifDelay) >= 2) {
+      notify(d > n.notifDelay ? `Opóźnienie rośnie: +${d} min` : d > 1 ? `Opóźnienie maleje: +${d} min` : 'Znów na czas', `Przewidywany przyjazd ${eta}`);
+      n.notifDelay = d;
+    }
+  }
+}
+
 /* ---------------- Ustawienia ---------------- */
 
 let sheetBeforeSettings = '#sheet-search';
@@ -2225,6 +2302,7 @@ $('#btn-settings').addEventListener('click', () => {
   if (!$('#sheet-settings').hidden) { showSheet(sheetBeforeSettings); return; }
   sheetBeforeSettings = visibleSheet() === '#sheet-settings' ? null : visibleSheet();
   $('#set-voice').checked = settings.voice;
+  $('#set-notif').checked = settings.notif;
   showSheet('#sheet-settings');
 });
 $('#settings-close').addEventListener('click', () => showSheet(sheetBeforeSettings));
@@ -2247,7 +2325,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '15';
+const APP_VERSION = '16';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
