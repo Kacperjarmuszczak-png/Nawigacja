@@ -2,6 +2,8 @@
 
 Minimalistyczna nawigacja w stylu Apple: aplikacja webowa (PWA), którą można dodać do ekranu głównego iPhone'a.
 
+**Aplikacja:** https://kacperjarmuszczak-png.github.io/Nawigacja/
+
 - **Mapa:** MapLibre + OpenStreetMap (styl CARTO, ciemny/jasny zgodnie z systemem)
 - **Wyszukiwanie:** Nominatim · **Trasy:** OSRM (auto, rower, pieszo)
 - **Widok Fokus:** ciemny ekran ze świecącą trasą w perspektywie, nazwą ulicy i paskiem dystansu do manewru
