@@ -418,3 +418,25 @@ svg .fill { fill: currentColor; }
 }
 body.navigating .toast { top: auto; bottom: calc(var(--safe-b) + 108px); transform: translate(-50%, 140%); }
 body.navigating .toast.show { transform: translate(-50%, 0); }
+
+/* Podpowiedź pasów */
+.nav-lanes {
+  display: inline-flex; gap: 4px;
+  margin-top: 14px; padding: 6px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+}
+.lane {
+  width: 38px; height: 40px; border-radius: 11px;
+  display: grid; place-items: center;
+  color: rgba(255, 255, 255, 0.28);
+}
+.lane + .lane { position: relative; }
+.lane + .lane::before {
+  content: ""; position: absolute; left: -2.5px; top: 8px; bottom: 8px;
+  border-left: 1.5px dashed rgba(255, 255, 255, 0.18);
+}
+.lane svg { width: 24px; height: 24px; stroke-width: 2.4; }
+.lane.ok { color: #fff; background: color-mix(in srgb, var(--accent) 45%, transparent); box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent); }
+.nav-lanes + .nav-then { margin-left: 8px; }

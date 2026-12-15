@@ -586,6 +586,7 @@ function buildRoute(r, mode) {
         type: m.type, mod: m.modifier, exit: m.exit,
         name: s.name || '', ref: s.ref || '',
         rotary: s.rotary_name || '',
+        lanes: laneInfo(s, m.type),
         at: nr.d, dur: s.duration, dist: s.distance,
       });
     }
@@ -594,6 +595,41 @@ function buildRoute(r, mode) {
   const last = route.steps[route.steps.length - 1];
   if (last) last.at = Math.max(last.at, route.total);
   return route;
+}
+
+// Pasy ruchu z OSRM (intersections[0].lanes = pasy przed manewrem tego kroku)
+function laneInfo(s, type) {
+  if (type === 'depart' || type === 'arrive') return null;
+  const ls = s.intersections && s.intersections[0] && s.intersections[0].lanes;
+  if (!ls || ls.length < 2 || ls.length > 8) return null;
+  const lanes = ls.map((l) => ({ ind: l.indications || ['none'], valid: !!l.valid }));
+  if (!lanes.some((l) => l.valid) || lanes.every((l) => l.valid)) return lanes.some((l) => l.valid) ? lanes : null;
+  return lanes;
+}
+
+// Strefa pasów wokół odległości s: waga przejścia, liczba pasów, pozycja właściwych pasów
+const LANE_W = 6.5;      // stylizowana szerokość pasa (m)
+const LANE_BEFORE = 280; // od ilu metrów przed manewrem pokazujemy pasy
+function laneZoneAt(route, s) {
+  for (const st of route.steps) {
+    if (!st.lanes) continue;
+    if (s < st.at - LANE_BEFORE || s > st.at + 18) continue;
+    const w = s <= st.at ? clamp((s - (st.at - LANE_BEFORE)) / 110, 0, 1) : clamp(1 - (s - st.at) / 18, 0, 1);
+    const n = st.lanes.length;
+    const valid = st.lanes.map((l, i) => (l.valid ? i : -1)).filter((i) => i >= 0);
+    const mean = valid.reduce((a, b) => a + b, 0) / valid.length;
+    const p = (mean + 0.5) * LANE_W - (n * LANE_W) / 2; // + = na prawo od środka jezdni
+    return { w, n, p, lanes: st.lanes };
+  }
+  return null;
+}
+
+function laneIconKey(lane, step) {
+  const ind = lane.ind.filter((x) => x !== 'none');
+  if (!ind.length) return 'straight';
+  if (lane.valid && step.mod && ind.includes(step.mod)) return step.mod;
+  const k = ind[0];
+  return ICONS[k] ? k : 'straight';
 }
 
 function nearest(route, x, y, i0 = 0, i1 = route.xy.length - 1) {
@@ -932,8 +968,13 @@ function updateNavUi() {
       $('#nav-then').hidden = false;
       $('#nav-then-icon').innerHTML = svgIcon(iconFor(next));
     } else $('#nav-then').hidden = true;
+    const lb = $('#nav-lanes');
+    if (step.lanes && route.mode === 'car') {
+      lb.innerHTML = step.lanes.map((l) => `<span class="lane ${l.valid ? 'ok' : ''}">${svgIcon(laneIconKey(l, step))}</span>`).join('');
+    } else lb.innerHTML = '';
   }
 
+  $('#nav-lanes').hidden = !($('#nav-lanes').innerHTML && distTo < 700);
   $('#nav-bar').style.width = `${clamp(1 - distTo / legLen, 0, 1) * 100}%`;
   $('#nav-dist').textContent = fmtDist(distTo).s;
 
@@ -1040,7 +1081,7 @@ function renderFocus() {
   }
   if (samples.length < 2) return;
   // Zaokrąglenie zakrętów (średnia ruchoma w metrach), jak łuk drogi
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
     const src = samples.map((q) => [q.x, q.y]);
     for (let i = 1; i < samples.length - 1; i++) {
       let sx = 0, sy = 0, n = 0;
@@ -1052,36 +1093,85 @@ function renderFocus() {
     }
   }
 
-  // Krawędzie drogi (przesunięte w metrach, więc zwężają się z perspektywą)
-  const HALF = 10;
-  const L = [], R = [], C = [];
+  // Krawędzie i pasy drogi (przesunięte w metrach, więc zwężają się z perspektywą)
+  const defN = route.mode === 'car' ? 2 : 1;
+  const halfFor = (n) => (n * LANE_W) / 2 + 2.2;
+  const L = [], R = [], C = [], geo = [];
   for (let i = 0; i < samples.length; i++) {
     const a = samples[Math.max(0, i - 1)], b = samples[Math.min(samples.length - 1, i + 1)];
-    let nx = -(b.y - a.y), ny = b.x - a.x;
+    let nx = -(b.y - a.y), ny = b.x - a.x; // normalna w lewo
     const n = Math.hypot(nx, ny) || 1; nx /= n; ny /= n;
-    const s = samples[i];
-    L.push(proj(s.x + nx * HALF, s.y + ny * HALF));
-    R.push(proj(s.x - nx * HALF, s.y - ny * HALF));
-    C.push(proj(s.x, s.y).concat(s.s));
+    const sm = samples[i];
+    const z = route.mode === 'car' ? laneZoneAt(route, sm.s) : null;
+    const w = z ? z.w : 0;
+    const half = halfFor(defN) + ((z ? halfFor(z.n) : halfFor(defN)) - halfFor(defN)) * w;
+    const cOff = z ? z.p * w : 0;            // środek jezdni względem trasy (w lewo)
+    const nEff = z && w > 0.5 ? z.n : defN;
+    const at = (q) => proj(sm.x + nx * (cOff - q), sm.y + ny * (cOff - q)); // q: + = w prawo od środka
+    geo.push({ at, half, nEff, z, w, s: sm.s });
+    L.push(at(-half));
+    R.push(at(half));
+    C.push(proj(sm.x, sm.y).concat(sm.s));
   }
 
   // Nawierzchnia
-  ctx.beginPath();
   smoothPath(ctx, L.concat(R.slice().reverse()));
   ctx.closePath();
-  ctx.fillStyle = 'rgba(255,255,255,0.028)';
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
   ctx.fill();
+
+  // Podświetlenie właściwych pasów przed manewrem
+  const zoneIdx = geo.map((g, i) => (g.z && g.w > 0.5 ? i : -1)).filter((i) => i >= 0);
+  if (zoneIdx.length > 1) {
+    const g0 = geo[zoneIdx[0]];
+    const laneW = (2 * g0.half - 4.4) / g0.nEff;
+    g0.z.lanes.forEach((ln, li) => {
+      if (!ln.valid) return;
+      const band = (side) => zoneIdx.map((i) => {
+        const g = geo[i], lw = (2 * g.half - 4.4) / g.nEff;
+        return g.at(-g.half + 2.2 + (li + side) * lw);
+      });
+      void laneW;
+      const left = band(0.06), right = band(0.94);
+      smoothPath(ctx, left.concat(right.reverse()));
+      ctx.closePath();
+      const gr = ctx.createLinearGradient(0, hy, 0, cy);
+      gr.addColorStop(0, hexA(A.c, 0));
+      gr.addColorStop(1, hexA(A.c, 0.16));
+      ctx.fillStyle = gr;
+      ctx.fill();
+    });
+  }
 
   // Linie krawędzi
   const edgeGrad = ctx.createLinearGradient(0, hy, 0, H);
   edgeGrad.addColorStop(0, 'rgba(255,255,255,0)');
-  edgeGrad.addColorStop(0.25, 'rgba(255,255,255,0.16)');
-  edgeGrad.addColorStop(1, 'rgba(255,255,255,0.10)');
+  edgeGrad.addColorStop(0.25, 'rgba(255,255,255,0.17)');
+  edgeGrad.addColorStop(1, 'rgba(255,255,255,0.11)');
   ctx.strokeStyle = edgeGrad;
   ctx.lineWidth = 1.3 * dpr;
   for (const E of [L, R]) {
     smoothPath(ctx, E);
     ctx.stroke();
+  }
+
+  // Przerywane linie między pasami (kreski „przesuwają się” razem z jazdą)
+  const DASH = 4, GAP = 7;
+  ctx.lineCap = 'butt';
+  for (let i = 0; i < geo.length - 1; i++) {
+    const g = geo[i], h = geo[i + 1];
+    if (g.s > nav.d + 420 || g.nEff < 2 || h.nEff !== g.nEff) continue;
+    const ph = ((g.s % (DASH + GAP)) + DASH + GAP) % (DASH + GAP);
+    if (ph > DASH) continue;
+    const lw = (2 * g.half - 4.4) / g.nEff, lw2 = (2 * h.half - 4.4) / h.nEff;
+    for (let j = 1; j < g.nEff; j++) {
+      const a = g.at(-g.half + 2.2 + j * lw), b = h.at(-h.half + 2.2 + j * lw2);
+      const fade = clamp((a[1] - hy) / ((cy - hy) * 0.6), 0, 1);
+      if (fade < 0.02) continue;
+      ctx.strokeStyle = `rgba(255,255,255,${0.28 * fade})`;
+      ctx.lineWidth = 1.6 * dpr * Math.min(a[2], 1.6);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
   }
 
   // Świecąca trasa — osobno odcinek przed i za użytkownikiem, każdy jedną ścieżką
