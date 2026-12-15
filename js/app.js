@@ -1024,6 +1024,8 @@ function buildRoute(r, mode) {
         rotary: s.rotary_name || '',
         lanes: laneInfo(s, m.type),
         at: nr.d, dur: s.duration, dist: s.distance,
+        bIn: m.bearing_before, bOut: m.bearing_after,
+        roads: (s.intersections && s.intersections[0] && s.intersections[0].bearings) || [],
       });
     }
   }
@@ -2521,7 +2523,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
