@@ -214,7 +214,7 @@ function drawNearby(rows) {
     b.innerHTML = `${lineBadge(r)}
       <span class="ri-t"><b>→ ${escapeHtml(r.head)}</b><small>${escapeHtml(r.stop)}${r.track ? ' · ' + escapeHtml(fmtTrack(r.track)) : ''}${dist ? ' · ' + dist : ''}</small></span>
       <span class="dep-t"><span class="tr-in" data-t="${r.dep.getTime()}">${countdown(r.dep)}</span>
-      ${r.cancelled ? '<span class="rt red">odwołany</span>' : late > 0 ? `<span class="rt ${delayLevel(late)}">+${late} min</span>` : r.rt ? '<span class="rt green">na czas</span>' : `<small>${fmtClock(r.dep)}</small>`}
+      ${r.cancelled ? '<span class="rt red">odwołany</span>' : late > 0 ? `<span class="rt ${delayLevel(late)}">+${late} min</span>` : r.rt ? '<span class="rt green">na czas</span>' : minsUntil(r.dep) < 60 ? `<small>${fmtClock(r.dep)}</small>` : ''}
       ${r.next.length ? `<small>potem ${r.next.slice(0, 2).map((t) => Math.max(0, minsUntil(t))).join(', ')} min</small>` : ''}</span>`;
     b.addEventListener('click', () => {
       setFollow(false);
@@ -227,7 +227,7 @@ setInterval(() => { if (!document.hidden && sheetOpen('#sheet-home')) renderNear
 
 // Ulubione: przy komunikacji pokaż najbliższe połączenie (np. pociąg do domu)
 const favTrCache = new Map(), favTrBusy = new Map();
-function favTransit(p, el) {
+function favTransit(p, el, fallback) {
   const here = state.here;
   if (!here) return;
   const key = `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
@@ -236,7 +236,7 @@ function favTransit(p, el) {
   if (c && Date.now() - c.t < 120000) { put(c.txt); return; }
   if (haversine(here, p) < 400) { el.textContent = 'Jesteś tu'; return; }
   if (!favTrBusy.has(key)) favTrBusy.set(key, fetchFavTransit(p, here, key).finally(() => favTrBusy.delete(key)));
-  favTrBusy.get(key).then((txt) => { if (txt && el.isConnected) put(txt); });
+  favTrBusy.get(key).then((txt) => { if (!el.isConnected) return; if (txt) put(txt); else if (fallback) fallback(p, el); });
 }
 async function fetchFavTransit(p, here, key) {
   try {
@@ -256,7 +256,9 @@ async function fetchFavTransit(p, here, key) {
 }
 {
   const carEta = favEta;
-  favEta = (p, el) => (state.mode === 'transit' ? favTransit(p, el) : carEta(p, el));
+  // bez połączenia komunikacją pokaż czas autem (z ikonką, by nie mylić)
+  const byCar = async (p, el) => { await carEta(p, el); if (/min/.test(el.textContent) && !el.textContent.startsWith('🚗')) el.textContent = '🚗 ' + el.textContent; };
+  favEta = (p, el) => (state.mode === 'transit' ? favTransit(p, el, byCar) : carEta(p, el));
 }
 // Odświeżaj ulubione, gdy pojawi się lokalizacja
 waitFor(() => state.here, 30000, 500).then((ok) => { if (ok && sheetOpen('#sheet-home')) { renderHome(); renderNearby(true); } });

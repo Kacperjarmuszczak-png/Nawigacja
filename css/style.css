@@ -679,22 +679,34 @@ body.planning .sheet.home { display: none; }
 .h-title { margin: 22px 4px 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; display: flex; align-items: center; gap: 6px; }
 .h-title .chev { font-size: 24px; font-weight: 500; color: var(--muted); margin: 0; }
 
-.favs { display: flex; gap: 14px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none; }
+.favs {
+  display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 4px; scrollbar-width: none;
+  scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+}
 .favs::-webkit-scrollbar { display: none; }
-.fav { flex: none; width: 78px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.fav { flex: none; width: 74px; display: flex; flex-direction: column; align-items: center; gap: 3px; scroll-snap-align: start; }
 .fav-c {
-  width: 72px; height: 72px; border-radius: 50%;
+  width: 62px; height: 62px; border-radius: 50%;
   display: grid; place-items: center; color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 20px rgba(0, 0, 0, 0.25);
 }
-.fav-c svg { width: 34px; height: 34px; stroke-width: 2.2; }
+.fav-c svg { width: 30px; height: 30px; stroke-width: 2.2; }
+.fav-l { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .fav.home .fav-c { background: linear-gradient(160deg, #7fd8ff, #33a7e0); }
 .fav.work .fav-c { background: linear-gradient(160deg, #b58e69, #8a6648); }
-.fav.extra .fav-c { background: linear-gradient(160deg, var(--accent-light), var(--accent)); }
+.fav.extra .fav-c { background: linear-gradient(160deg, #8be59c, #30b158); }
+.fav.extra.c1 .fav-c { background: linear-gradient(160deg, #ffc27a, #f08a24); }
+.fav.extra.c2 .fav-c { background: linear-gradient(160deg, #c3a6ff, #7d5ce6); }
+.fav.extra.c3 .fav-c { background: linear-gradient(160deg, #ff9fb8, #e0476e); }
+.fav.extra.c4 .fav-c { background: linear-gradient(160deg, #8ee6e0, #22a8a0); }
 .fav.add .fav-c { background: rgba(255, 255, 255, 0.1); color: #4aa3ff; box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16); }
 .fav.add .fav-c svg { width: 36px; height: 36px; stroke-width: 2.6; }
-.fav-n { font-size: 15px; font-weight: 500; max-width: 78px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
-.fav-s { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.fav-n {
+  font-size: 14px; font-weight: 600; max-width: 74px; margin-top: 4px; text-align: center; line-height: 1.15;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;
+}
+.fav-s { font-size: 12px; color: var(--muted); max-width: 78px; text-align: center; line-height: 1.2; }
 .fav-s.tr { white-space: normal; text-align: center; line-height: 1.2; max-width: 84px; }
 .fav-s.tr b { color: var(--text); font-weight: 600; }
 .fav:active .fav-c { transform: scale(0.94); }

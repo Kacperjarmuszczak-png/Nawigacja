@@ -644,12 +644,16 @@ function favButton(cls, label, sub, icon, onTap, onHold) {
   return b;
 }
 
+const favHue = (s) => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+// „Warszawa Centralna, Aleje Jerozolimskie 54” -> „Warszawa Centralna”
+const shortName = (s) => String(s || '').split(',')[0].trim();
 function renderHome() {
   const f = getFavs();
   const box = $('#favs');
   box.innerHTML = '';
+  // podpis od razu z odległością – czas dojazdu podmieni go, gdy przyjdzie
   const add = (key, cls, label, icon, p) => {
-    const b = favButton(cls, label, p ? '…' : 'Dodaj', icon,
+    const b = favButton(cls, label, p ? (state.here ? fmtDist(haversine(state.here, p)).s : '') : 'Dodaj', icon,
       () => (p ? selectDest(p, false) : openPicker('fav:' + key)),
       () => openPicker('fav:' + key));
     box.appendChild(b);
@@ -657,7 +661,12 @@ function renderHome() {
   };
   add('home', 'home', 'Dom', FAV_ICONS.home, f.home);
   add('work', 'work', 'Praca', FAV_ICONS.work, f.work);
-  f.extra.forEach((p, i) => p && add('x' + i, 'extra', p.name, FAV_ICONS.extra, p));
+  f.extra.forEach((p, i) => {
+    if (!p) return;
+    add('x' + i, 'extra c' + (favHue(p.name) % 5), shortName(p.name), FAV_ICONS.extra, p);
+    const c = box.lastChild.querySelector('.fav-c');
+    c.innerHTML = `<b class="fav-l">${(shortName(p.name).match(/[\p{L}\d]/u) || ['★'])[0].toUpperCase()}</b>`;
+  });
   box.appendChild(favButton('add', 'Dodaj', '', FAV_ICONS.add, () => openPicker('fav:new')));
 
   const rec = getRecents();
@@ -2334,7 +2343,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '18';
+const APP_VERSION = '19';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
