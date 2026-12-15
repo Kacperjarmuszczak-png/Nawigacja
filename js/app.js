@@ -508,6 +508,16 @@ function renderResults(list, msg) {
   list.forEach((p) => box.appendChild(resultItem(p, false)));
 }
 
+// OSM ma ten sam dworzec kilka razy (punkt stacji, budynek, peron) – zostaw jeden
+function dedupePlaces(list) {
+  const out = [];
+  for (const p of list) {
+    const key = p.name.toLowerCase();
+    if (!out.some((o) => o.name.toLowerCase() === key && haversine(o, p) < 400)) out.push(p);
+  }
+  return out;
+}
+
 async function search(q) {
   searchAbort?.abort();
   searchAbort = new AbortController();
@@ -518,8 +528,7 @@ async function search(q) {
     const r = await fetch(NOMINATIM + 'search?' + p, { signal: searchAbort.signal });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
-    const list = data.map(fromNominatim);
-    renderResults(list);
+    renderResults(dedupePlaces(data.map(fromNominatim)));
   } catch (e) {
     if (e.name !== 'AbortError') renderResults([], 'Brak połączenia z wyszukiwarką');
   }
@@ -2343,7 +2352,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '20';
+const APP_VERSION = '21';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
