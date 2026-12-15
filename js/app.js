@@ -1241,7 +1241,7 @@ function describe(s) {
       return { verb: 'Cel podróży', label: 'Cel podróży', title: state.trip?.station || state.dest?.name || 'Cel', say: 'Jesteś u celu', icon: 'arrive' };
     case 'depart':
       verb = 'Ruszaj'; joinW = !!name;
-      return { verb: name ? 'Jedź ulicą' : 'Ruszaj', label: name ? 'Jedź ulicą' : 'Start', title: name || 'Ruszaj', say: name ? `Jedź ulicą ${name}` : 'Ruszaj', icon: 'straight' };
+      return { verb: name ? 'Jedź ulicą' : 'Ruszaj', label: name ? 'Jedź ulicą' : 'Start', title: name || 'Ruszaj', say: name ? `Jedź ${streetPhrase(name, 'ins')}` : 'Ruszaj', icon: 'straight' };
     case 'roundabout':
     case 'rotary':
     case 'roundabout turn':
@@ -1277,7 +1277,7 @@ function describe(s) {
     verb: short,
     label: joinW ? `${verb} w` : verb,
     title: name,
-    say: `${verb}, ${name}`,
+    say: joinW || isRb ? `${verb} ${streetPhrase(name, 'acc')}` : `${verb}, ${name}`,
     icon: iconFor(s),
     badge,
   };
@@ -2470,7 +2470,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
