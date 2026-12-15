@@ -1550,7 +1550,7 @@ function setNavTheme(on) {
       else if (id in navSaved) { map.setPaintProperty(id, prop, navSaved[id]); delete navSaved[id]; }
     } catch {}
   }
-  for (const id of ['poi', 'water-name', 'water-name-line', 'waterway-name']) {
+  for (const id of ['poi', 'tram-stop-name', 'water-name', 'water-name-line', 'waterway-name']) {
     if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
   }
   // Szeroka, świecąca wstęga trasy
@@ -2352,7 +2352,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '21';
+const APP_VERSION = '22';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

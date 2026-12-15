@@ -24,6 +24,7 @@ const C = {
   service: '#565d6d',
   path: '#6e768a',
   rail: '#6b7080',
+  tram: '#ff453a',
   street: '#d4d8e1',
   halo: '#2a2f3a',
   place: '#c8ccd6',
@@ -144,10 +145,29 @@ function roadLayers(src) {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': C.path, 'line-width': z(15, 1, 18, 3), 'line-dasharray': [1, 1.5] },
   });
+  const isTram = ['==', ['get', 'subclass'], 'tram'];
   out.push({
     id: 'rail', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 12,
-    filter: cls(['rail', 'transit']),
+    filter: ['all', cls(['rail', 'transit']), ['!', isTram]],
     paint: { 'line-color': C.rail, 'line-width': z(12, 1, 18, 3), 'line-dasharray': [3, 2] },
+  });
+  // torowiska tramwajowe: czerwona linia z poprzecznymi podkładami
+  out.push({
+    id: 'tram-glow', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 12,
+    filter: ['all', cls(['rail', 'transit']), isTram],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': C.tram, 'line-width': z(12, 2, 18, 9), 'line-opacity': 0.18, 'line-blur': 2 },
+  });
+  out.push({
+    id: 'tram', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 12,
+    filter: ['all', cls(['rail', 'transit']), isTram],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': C.tram, 'line-width': z(12, 1, 18, 2.6), 'line-opacity': 0.85 },
+  });
+  out.push({
+    id: 'tram-ties', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 16,
+    filter: ['all', cls(['rail', 'transit']), isTram],
+    paint: { 'line-color': C.tram, 'line-width': z(16, 4, 19, 9), 'line-dasharray': [0.25, 2.2], 'line-opacity': 0.55 },
   });
   return out;
 }
@@ -227,8 +247,19 @@ function nightLayers(src) {
       paint: { 'text-color': '#ffffff', 'text-halo-color': C.halo, 'text-halo-width': 1.4 },
     },
     {
+      id: 'tram-stop', type: 'circle', source: src, 'source-layer': 'poi', minzoom: 14,
+      filter: ['==', ['get', 'subclass'], 'tram_stop'],
+      paint: { 'circle-radius': z(14, 4, 18, 8), 'circle-color': C.tram, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': z(14, 1.2, 18, 2.5) },
+    },
+    {
+      id: 'tram-stop-name', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 15,
+      filter: ['all', ['==', ['get', 'subclass'], 'tram_stop'], ['has', 'name']],
+      layout: { 'text-field': NAME, 'text-font': FONT_B, 'text-size': 12, 'text-anchor': 'left', 'text-offset': [0.9, 0], 'text-max-width': 9, 'text-optional': true },
+      paint: { 'text-color': '#ff7b73', 'text-halo-color': C.halo, 'text-halo-width': 1.4 },
+    },
+    {
       id: 'poi', type: 'symbol', source: src, 'source-layer': 'poi', minzoom: 14,
-      filter: ['has', 'name'],
+      filter: ['all', ['has', 'name'], ['!=', ['get', 'subclass'], 'tram_stop']],
       layout: {
         'icon-image': ['concat', 'poi-', poiMatch()],
         'icon-size': 1,

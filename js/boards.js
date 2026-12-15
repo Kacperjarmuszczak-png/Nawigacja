@@ -200,9 +200,9 @@ function renderBoard(keepScroll) {
   const arr = board.kind === 'arr';
   const present = new Set(board.rows.map((x) => x.mode));
   // filtry tylko dla rodzajów, które tu jeżdżą
-  const chips = BOARD_MODES.filter(([k]) => k === 'all' || present.has(k));
-  if (board.filter !== 'all' && !present.has(board.filter)) board.filter = 'all';
-  $('#board-chips').hidden = chips.length <= 2;
+  const chips = BOARD_MODES.filter(([k]) => k === 'all' || k === 'tram' || present.has(k)); // tramwaje zawsze pod ręką
+  if (board.filter !== 'all' && board.filter !== 'tram' && !present.has(board.filter)) board.filter = 'all';
+  $('#board-chips').hidden = false;
   $('#board-chips').innerHTML = chips.map(([k, n]) => `<button class="chip${board.filter === k ? ' active' : ''}" data-f="${k}">${k !== 'all' ? vehIcon(k) : ''}${n}</button>`).join('');
   $('#board-chips').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { board.filter = b.dataset.f; renderBoard(); }));
 
@@ -211,7 +211,9 @@ function renderBoard(keepScroll) {
   $('#board-sub').textContent = `${arr ? 'Przyjazdy' : 'Odjazdy'}${live ? ' · na żywo' : ' · wg rozkładu'} · ${fmtClock(new Date())}`;
   const box = $('#board-list');
   if (!rows.length) {
-    box.innerHTML = `<div class="empty">Brak ${arr ? 'przyjazdów' : 'odjazdów'} w najbliższym czasie.</div>`;
+    box.innerHTML = board.filter === 'tram' && !present.has('tram')
+      ? '<div class="empty">Na tym przystanku nie jeżdżą tramwaje.<br>Tramwaje są m.in. w Warszawie, Poznaniu, Wrocławiu, Krakowie i Łodzi.</div>'
+      : `<div class="empty">Brak ${arr ? 'przyjazdów' : 'odjazdów'} w najbliższym czasie.</div>`;
     return;
   }
   const many = new Set(rows.map((x) => x.stop)).size > 1;

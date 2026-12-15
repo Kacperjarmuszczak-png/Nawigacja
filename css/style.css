@@ -964,3 +964,12 @@ body:not(.planning) .planner { display: none; }
 .bs-name { flex: 1; min-width: 0; }
 .bs-row small { color: var(--muted); font-size: 12px; flex: none; }
 .br-actions:empty { display: none; }
+
+/* ---------- Pojazdy na żywo ---------- */
+.veh-popup .maplibregl-popup-content { background: rgba(28, 28, 32, 0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: var(--text); border-radius: 16px; padding: 10px 12px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); font: inherit; }
+.veh-popup .maplibregl-popup-tip { border-top-color: rgba(28, 28, 32, 0.92) !important; border-bottom-color: rgba(28, 28, 32, 0.92) !important; }
+.veh-pop { min-width: 160px; }
+.vp-h { display: flex; align-items: center; gap: 8px; }
+.vp-h b { font-size: 15px; font-weight: 700; }
+.vp-r { font-size: 13px; color: var(--muted); margin-top: 6px; }
+.vp-r b { color: var(--text); font-weight: 600; }
