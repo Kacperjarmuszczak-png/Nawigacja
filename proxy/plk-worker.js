@@ -54,7 +54,7 @@ async function plk(env, path, params, ttlSec) {
 
 /* ---------- pomocnicze ---------- */
 
-const norm = (s) => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '')
+const norm = (s) => String(s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/\b(st|stacja|pkp)\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 const digits = (s) => (String(s || '').match(/\d{2,6}/) || [''])[0];
 const desc = (dict, code) => {

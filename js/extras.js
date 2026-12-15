@@ -356,7 +356,7 @@ setInterval(autoRefresh, 60000);
 
 /* ---------------- Bilety ---------------- */
 
-const slug = (t) => String(t).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const slug = (t) => String(t).toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const pad2 = (n) => String(n).padStart(2, '0');
 function ticketLinks(l) {
   if (l.mode !== 'rail' || l.cancelled) return '';
