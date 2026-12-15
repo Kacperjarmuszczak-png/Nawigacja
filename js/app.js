@@ -17,19 +17,19 @@ const store = {
 };
 
 const ACCENTS = {
+  violet: { name: 'Fioletowy', c: '#7a66f5', light: '#cfc8ff' },
   orange: { name: 'Pomarańczowy', c: '#ff5a1f', light: '#ffc2a3' },
-  violet: { name: 'Fioletowy', c: '#7b68ff', light: '#d6d0ff' },
   blue:   { name: 'Niebieski', c: '#0a84ff', light: '#b5d9ff' },
   green:  { name: 'Zielony', c: '#30d158', light: '#b9f5c8' },
   pink:   { name: 'Różowy', c: '#ff375f', light: '#ffc0cd' },
 };
 
 const settings = {
-  accent: store.get('accent', 'orange'),
+  accent: store.get('accent', 'violet'),
   voice: store.get('voice', true),
   view: store.get('view', 'focus'),
 };
-if (!ACCENTS[settings.accent]) settings.accent = 'orange';
+if (!ACCENTS[settings.accent]) settings.accent = 'violet';
 const accent = () => ACCENTS[settings.accent];
 
 const ROUTERS = {
@@ -130,6 +130,19 @@ const ICONS = {
   merge: '<path d="M8 20.5V15l8-6V4M12 4h4v4M16 20.5V15l-2.5-1.9"/>',
   fork: '<path d="M12 20.5V13l-5-6M12 13l5-6M4.5 8V4.5H8M19.5 8V4.5H16"/>',
 };
+// Gładka ścieżka przez punkty (krzywe przez środki odcinków)
+function smoothPath(c, pts) {
+  c.beginPath();
+  if (!pts.length) return;
+  c.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+    c.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+  }
+  const l = pts[pts.length - 1];
+  c.lineTo(l[0], l[1]);
+}
+
 const svgIcon = (k) => `<svg viewBox="0 0 24 24">${ICONS[k] || ICONS.straight}</svg>`;
 
 const UI_ICONS = {
@@ -991,14 +1004,15 @@ function renderFocus() {
   ctx.fillStyle = '#0a0a0c';
   ctx.fillRect(0, 0, W, H);
   const top = ctx.createLinearGradient(0, 0, 0, H);
-  top.addColorStop(0, '#16161a'); top.addColorStop(0.5, '#0b0b0d'); top.addColorStop(1, '#0a0a0c');
+  top.addColorStop(0, '#19181f'); top.addColorStop(0.45, '#0e0d13'); top.addColorStop(1, '#0c0b12');
   ctx.fillStyle = top; ctx.fillRect(0, 0, W, H);
 
   // Poświata od dołu
-  const g = ctx.createRadialGradient(W / 2, H * 1.08, 0, W / 2, H * 1.08, H * 0.78);
-  g.addColorStop(0, hexA(A.c, 0.85));
-  g.addColorStop(0.28, hexA(A.c, 0.35));
-  g.addColorStop(0.6, hexA(A.c, 0.08));
+  const g = ctx.createRadialGradient(W / 2, H * 1.12, 0, W / 2, H * 1.12, H * 0.85);
+  g.addColorStop(0, hexA(A.c, 0.95));
+  g.addColorStop(0.22, hexA(A.c, 0.55));
+  g.addColorStop(0.45, hexA(A.c, 0.18));
+  g.addColorStop(0.7, hexA(A.c, 0.05));
   g.addColorStop(1, hexA(A.c, 0));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
 
@@ -1025,9 +1039,21 @@ function renderFocus() {
     s = Math.min(to, s + 2.5 + Math.max(0, s - nav.d) * 0.02);
   }
   if (samples.length < 2) return;
+  // Zaokrąglenie zakrętów (średnia ruchoma w metrach), jak łuk drogi
+  for (let pass = 0; pass < 3; pass++) {
+    const src = samples.map((q) => [q.x, q.y]);
+    for (let i = 1; i < samples.length - 1; i++) {
+      let sx = 0, sy = 0, n = 0;
+      for (let k = -2; k <= 2; k++) {
+        const q = src[clamp(i + k, 0, src.length - 1)];
+        sx += q[0]; sy += q[1]; n++;
+      }
+      samples[i].x = sx / n; samples[i].y = sy / n;
+    }
+  }
 
   // Krawędzie drogi (przesunięte w metrach, więc zwężają się z perspektywą)
-  const HALF = 7.5;
+  const HALF = 10;
   const L = [], R = [], C = [];
   for (let i = 0; i < samples.length; i++) {
     const a = samples[Math.max(0, i - 1)], b = samples[Math.min(samples.length - 1, i + 1)];
@@ -1041,8 +1067,7 @@ function renderFocus() {
 
   // Nawierzchnia
   ctx.beginPath();
-  L.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
-  for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+  smoothPath(ctx, L.concat(R.slice().reverse()));
   ctx.closePath();
   ctx.fillStyle = 'rgba(255,255,255,0.028)';
   ctx.fill();
@@ -1055,8 +1080,7 @@ function renderFocus() {
   ctx.strokeStyle = edgeGrad;
   ctx.lineWidth = 1.3 * dpr;
   for (const E of [L, R]) {
-    ctx.beginPath();
-    E.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    smoothPath(ctx, E);
     ctx.stroke();
   }
 
@@ -1064,7 +1088,7 @@ function renderFocus() {
   const ahead = C.filter((q) => q[3] >= nav.d - 0.5);
   const behind = C.filter((q) => q[3] <= nav.d + 0.5);
   ahead.unshift([cx, cy, 1, nav.d]); behind.push([cx, cy, 1, nav.d]);
-  const path = (pts) => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); };
+  const path = (pts) => smoothPath(ctx, pts);
   const passes = [
     { w: 13, c: A.c, a: 0.55, blur: 34 },
     { w: 6.5, c: A.c, a: 1, blur: 10 },
@@ -1095,25 +1119,26 @@ function renderFocus() {
 
   // Strzałka
   const rel = angDiff(nav.camH, nav.arrowH);
-  const s = 23 * dpr;
+  const s = 24 * dpr;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(rel);
   ctx.beginPath();
   ctx.moveTo(0, -s);
-  ctx.lineTo(s * 0.86, s * 0.72);
-  ctx.lineTo(-s * 0.86, s * 0.72);
+  ctx.lineTo(s * 0.82, s * 0.74);
+  ctx.quadraticCurveTo(0, s * 0.46, -s * 0.82, s * 0.74);
   ctx.closePath();
   ctx.lineJoin = 'round';
   ctx.shadowColor = A.c;
   ctx.shadowBlur = 26 * dpr;
   const fill = ctx.createLinearGradient(0, -s, 0, s);
   fill.addColorStop(0, '#ffffff');
+  fill.addColorStop(0.35, '#f4f2ff');
   fill.addColorStop(1, A.light);
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.lineWidth = 3.4 * dpr;
+  ctx.lineWidth = 5 * dpr;
   ctx.strokeStyle = '#fff';
   ctx.stroke();
   ctx.restore();
