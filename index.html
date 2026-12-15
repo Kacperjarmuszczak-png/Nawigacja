@@ -25,6 +25,10 @@
   <div class="fab-stack" id="fabs">
     <button class="fab" id="btn-3d" aria-label="Widok 3D">3D</button>
     <div class="fab-sep"></div>
+    <button class="fab" id="btn-traffic" aria-label="Ruch drogowy">
+      <svg viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="4"/><circle cx="12" cy="7" r="1.6" class="fill tl-r"/><circle cx="12" cy="12" r="1.6" class="fill tl-y"/><circle cx="12" cy="17" r="1.6" class="fill tl-g"/></svg>
+    </button>
+    <div class="fab-sep"></div>
     <button class="fab" id="btn-locate" aria-label="Moja lokalizacja">
       <svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.6l7 2.6 2.6 7z" class="fill"/></svg>
     </button>
@@ -56,6 +60,11 @@
         <span class="chev">›</span>
       </button>
       <div class="saved-boards" id="home-saved-boards"></div>
+      <button class="board-entry shops" id="home-shops-btn">
+        <span class="be-ic"><svg viewBox="0 0 24 24"><path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/></svg></span>
+        <span class="be-t"><b>Sklepy w pobliżu</b><small id="home-shops-sub">Biedronka, Lidl, Dino, Żabka… od najbliższego</small></span>
+        <span class="chev">›</span>
+      </button>
       <div id="home-recents-wrap">
         <h3 class="h-title">Ostatnie</h3>
         <div class="glass-card list" id="home-recents"></div>
@@ -154,6 +163,19 @@
   </section>
 
   <!-- Tablica odjazdów -->
+  <section class="sheet tall" id="sheet-shops" hidden>
+    <div class="grabber"></div>
+    <div class="route-head">
+      <div class="route-titles">
+        <h2>Sklepy w pobliżu</h2>
+        <p class="muted" id="shops-sub">Szukam…</p>
+      </div>
+      <button class="round-btn" id="shops-close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="m8 8 8 8M16 8l-8 8"/></svg></button>
+    </div>
+    <div class="chips board-chips" id="shops-chips"></div>
+    <div class="trip-scroll board-scroll" id="shops-scroll"><div id="shops-list"></div></div>
+  </section>
+
   <section class="sheet tall" id="sheet-board" hidden>
     <div class="grabber"></div>
     <div class="route-head">
@@ -212,6 +234,8 @@
       <div class="route-time" id="route-time">—</div>
       <div class="muted" id="route-meta">Wyznaczam trasę…</div>
       <div class="dest-wx" id="route-wx" hidden></div>
+      <button class="route-traffic" id="route-traffic" hidden></button>
+      <div class="rt-list" id="route-traffic-list" hidden></div>
     </div>
     <div class="actions">
       <button class="btn secondary" id="btn-sim">Symulacja</button>
@@ -258,6 +282,14 @@
       </div>
     </div>
     <p class="fine left" id="set-plk-status">Wklej adres swojego pośrednika (Cloudflare Worker z kluczem PLK). Wtedy przy pociągach pokażę kolejność wagonów, ich numery, klasy i usługi. <a href="https://github.com/Kacperjarmuszczak-png/Nawigacja/blob/claude/bold-galileo-nj4oo4/proxy/README.md" target="_blank" rel="noopener">Instrukcja</a></p>
+    <div class="group-title">Korki i wypadki (TomTom)</div>
+    <div class="group">
+      <div class="row proxy-row">
+        <input type="text" class="proxy-input" id="set-tomtom" placeholder="Klucz API TomTom" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="btn secondary mini" id="set-tomtom-test">Sprawdź</button>
+      </div>
+    </div>
+    <p class="fine left" id="set-tomtom-status">Za darmo: załóż konto na <a href="https://developer.tomtom.com/" target="_blank" rel="noopener">developer.tomtom.com</a>, skopiuj klucz (API Key) i wklej tutaj. Klucz zostaje tylko na tym telefonie. Potem włącz przycisk ze światłami na mapie.</p>
     <div class="group-title">Skróty i Siri</div>
     <div class="group shortcuts" id="shortcuts"></div>
     <p class="fine left">Jak dodać: skopiuj link → aplikacja <b>Skróty</b> → „+” → <b>Otwórz URL</b> → wklej link → nazwij skrót np. „Prowadź do domu”. Potem wystarczy powiedzieć: „Hej Siri, prowadź do domu” albo dodać skrót na ekran główny. Link zawiera współrzędne, więc działa także w Safari.</p>
@@ -352,5 +384,7 @@
   <script src="js/extras.js"></script>
   <script src="js/boards.js"></script>
   <script src="js/live.js"></script>
+  <script src="js/shops.js"></script>
+  <script src="js/traffic.js"></script>
 </body>
 </html>

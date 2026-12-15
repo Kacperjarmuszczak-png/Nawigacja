@@ -227,7 +227,7 @@ async function initMap() {
   }
   state.map = map;
   if (typeof attachPoiIcons === 'function') attachPoiIcons(map);
-  if (state.here) { map.jumpTo({ center: [state.here.lon, state.here.lat], zoom: 15 }); updateMeMarker(); }
+  if (state.here) { map.jumpTo({ center: [state.here.lon, state.here.lat], zoom: 15 }); updateMeMarker(); if (!state.route) setFollow(true); }
   map.on('pitchend', () => $('#btn-3d').classList.toggle('active', map.getPitch() > 10));
   map.on('style.load', () => {
     state.mapReady = true;
@@ -333,11 +333,104 @@ function updateMeMarker() {
   if (!state.map || !state.here) return;
   if (!state.meMarker) {
     const el = document.createElement('div');
-    el.className = 'me-dot';
-    state.meMarker = new maplibregl.Marker({ element: el }).setLngLat([state.here.lon, state.here.lat]).addTo(state.map);
-  } else {
+    el.className = 'me-wrap';
+    el.innerHTML = '<div class="me-cone"></div><div class="me-dot"></div>';
+    state.meMarker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([state.here.lon, state.here.lat]).addTo(state.map);
+  } else if (!cam.active) {
     state.meMarker.setLngLat([state.here.lon, state.here.lat]);
   }
+  updateHeadingCone();
+}
+
+/* ---------------- Kamera „za kierunkiem” (mapa obraca się jak jedziesz) ---------------- */
+
+const cam = {
+  headingUp: store.get('headingUp', true),
+  gps: null, compass: null, course: null, lastFix: null,
+  tLat: 0, tLon: 0, pLat: 0, pLon: 0, active: false, raf: 0,
+};
+const normDeg = (a) => ((a % 360) + 360) % 360;
+const degDiff = (a, b) => ((b - a + 540) % 360) - 180;
+// kierunek: kurs z GPS w ruchu, z kompasu na postoju, ostatecznie z dwóch kolejnych pozycji
+function currentHeading() {
+  const h = state.here;
+  if (h && h.speed != null && h.speed > 1.4 && cam.gps != null) return cam.gps;
+  if (h && h.speed != null && h.speed > 1.4 && cam.course != null) return cam.course;
+  if (cam.compass != null) return cam.compass;
+  return cam.gps ?? cam.course;
+}
+function onFixHeading(p) {
+  const c = p.coords;
+  cam.gps = c.heading != null && !Number.isNaN(c.heading) && c.speed > 1.4 ? c.heading : null;
+  const now = { lat: c.latitude, lon: c.longitude };
+  if (cam.lastFix) {
+    const d = haversine(cam.lastFix, now);
+    if (d > 8) {
+      const y = Math.sin((now.lon - cam.lastFix.lon) * Math.PI / 180) * Math.cos(now.lat * Math.PI / 180);
+      const x = Math.cos(cam.lastFix.lat * Math.PI / 180) * Math.sin(now.lat * Math.PI / 180) - Math.sin(cam.lastFix.lat * Math.PI / 180) * Math.cos(now.lat * Math.PI / 180) * Math.cos((now.lon - cam.lastFix.lon) * Math.PI / 180);
+      cam.course = normDeg(Math.atan2(y, x) * 180 / Math.PI);
+      cam.lastFix = now;
+    }
+  } else cam.lastFix = now;
+  cam.tLat = now.lat; cam.tLon = now.lon;
+  if (!cam.pLat) { cam.pLat = now.lat; cam.pLon = now.lon; }
+}
+function updateHeadingCone() {
+  const m = state.meMarker;
+  if (!m) return;
+  const h = currentHeading();
+  m.getElement().classList.toggle('has-heading', h != null && !state.nav);
+  if (h != null) m.setRotation(h);
+}
+function camFollowing() {
+  return state.follow && state.map && state.here && !state.nav && !state.route && !document.body.classList.contains('planning');
+}
+function camLoop() {
+  cam.raf = requestAnimationFrame(camLoop);
+  const map = state.map;
+  cam.active = camFollowing();
+  if (!cam.active || !cam.tLat) return;
+  if (map.isMoving() || map.isEasing?.()) { cam.pLat = cam.tLat; cam.pLon = cam.tLon; return; }
+  // płynne dojście do nowej pozycji i obrotu
+  cam.pLat += (cam.tLat - cam.pLat) * 0.12;
+  cam.pLon += (cam.tLon - cam.pLon) * 0.12;
+  const h = cam.headingUp ? currentHeading() : null;
+  const b0 = map.getBearing();
+  const target = h != null ? h : cam.headingUp ? b0 : 0;
+  const db = degDiff(b0, target);
+  const c = map.getCenter();
+  const dc = Math.abs(c.lat - cam.pLat) + Math.abs(c.lng - cam.pLon);
+  if (Math.abs(db) < 0.4 && dc < 2e-7) return;
+  const bearing = Math.abs(db) < 0.4 ? target : b0 + db * 0.14;
+  map.jumpTo({ center: [cam.pLon, cam.pLat], bearing });
+  state.meMarker?.setLngLat([cam.pLon, cam.pLat]);
+}
+function onCompass(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number') h = e.webkitCompassHeading;
+  else if (e.absolute && typeof e.alpha === 'number') h = 360 - e.alpha;
+  if (h == null) return;
+  const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  h = normDeg(h + so);
+  // wygładzanie drgań kompasu
+  cam.compass = cam.compass == null ? h : normDeg(cam.compass + degDiff(cam.compass, h) * 0.25);
+  updateHeadingCone();
+}
+let compassOn = false;
+function startCompass() {
+  if (compassOn) return;
+  const go = () => {
+    compassOn = true;
+    addEventListener('deviceorientationabsolute', onCompass);
+    addEventListener('deviceorientation', onCompass);
+  };
+  // iPhone pyta o zgodę na kompas – tylko po stuknięciu
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    DeviceOrientationEvent.requestPermission().then((r) => { if (r === 'granted') go(); }).catch(() => {});
+  } else go();
+}
+function setLocateIcon() {
+  $('#btn-locate').classList.toggle('heading', state.follow && cam.headingUp);
 }
 
 function setDestMarker(p) {
@@ -352,6 +445,7 @@ function setDestMarker(p) {
 function setFollow(on) {
   state.follow = on;
   $('#btn-locate').classList.toggle('following', on);
+  if (typeof setLocateIcon === 'function') setLocateIcon();
 }
 
 function setupLongPress(map) {
@@ -408,14 +502,13 @@ function startGeo() {
         lat: p.coords.latitude, lon: p.coords.longitude,
         acc: p.coords.accuracy, heading: p.coords.heading, speed: p.coords.speed,
       };
+      onFixHeading(p);
       updateMeMarker();
       updateWeather();
       if (first && !$('#sheet-home').hidden) renderHome();
       if (first && state.map && !state.route) {
         state.map.flyTo({ center: [state.here.lon, state.here.lat], zoom: 15, duration: 1200 });
         setFollow(true);
-      } else if (state.follow && state.map && !state.nav && !state.route) {
-        state.map.easeTo({ center: [state.here.lon, state.here.lat], duration: 600 });
       }
       onNavFix();
     },
@@ -582,7 +675,7 @@ $('#search-cancel').addEventListener('click', closePicker);
 
 /* ---------------- Arkusze ---------------- */
 
-const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip', '#sheet-stops', '#sheet-board'];
+const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip', '#sheet-stops', '#sheet-board', '#sheet-shops'];
 function showSheet(id) {
   if (!id && !state.nav) id = '#sheet-home';
   SHEETS.forEach((s) => { $(s).hidden = s !== id; });
@@ -601,7 +694,7 @@ function updateSheetVar() {
     const pr = pl && pl.getBoundingClientRect();
     const top = pr && pr.height ? pr.bottom : 60;
     const sheetTop = innerHeight - h;
-    fab.classList.toggle('squeezed', sheetTop - top < fab.offsetHeight + 30);
+    fab.classList.toggle('squeezed', !!pl && sheetTop - top < fab.offsetHeight + 30);
   }
 }
 addEventListener('resize', () => requestAnimationFrame(updateSheetVar));
@@ -2348,9 +2441,24 @@ $('#set-voice').addEventListener('change', (e) => { settings.voice = e.target.ch
 $('#btn-locate').addEventListener('click', () => {
   startGeo();
   if (!state.here) { toast('Szukam lokalizacji…'); return; }
+  startCompass();
+  // 1. stuknięcie: śledzenie z obrotem w kierunku jazdy · kolejne: przełącza obrót / północ u góry
+  if (state.follow) {
+    cam.headingUp = !cam.headingUp;
+    store.set('headingUp', cam.headingUp);
+    toast(cam.headingUp ? 'Mapa obraca się w kierunku jazdy' : 'Północ u góry', 1500);
+  }
   setFollow(true);
-  state.map?.flyTo({ center: [state.here.lon, state.here.lat], zoom: Math.max(15, state.map.getZoom()), pitch: 0, bearing: 0, duration: 900 });
+  const h = cam.headingUp ? currentHeading() : null;
+  cam.pLat = state.here.lat; cam.pLon = state.here.lon; cam.tLat = state.here.lat; cam.tLon = state.here.lon;
+  state.map?.flyTo({ center: [state.here.lon, state.here.lat], zoom: Math.max(15, state.map.getZoom()), bearing: h != null ? h : 0, duration: 900 });
 });
+camLoop();
+// obrót mapy dwoma palcami = koniec śledzenia
+setTimeout(function hookRotate() {
+  if (!state.map) return setTimeout(hookRotate, 300);
+  state.map.on('rotatestart', (e) => { if (e.originalEvent) setFollow(false); });
+}, 300);
 
 /* ---------------- Start ---------------- */
 
@@ -2362,7 +2470,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
