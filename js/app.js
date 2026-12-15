@@ -1,0 +1,1174 @@
+'use strict';
+
+/* =========================================================
+   Nawigacja — minimalistyczna nawigacja PWA
+   Mapa: MapLibre + CARTO (OSM) · Trasy: OSRM · Szukanie: Nominatim
+   ========================================================= */
+
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const TAU = Math.PI * 2;
+
+const store = {
+  get(k, d) {
+    try { const v = localStorage.getItem('nav.' + k); return v === null ? d : JSON.parse(v); } catch { return d; }
+  },
+  set(k, v) { try { localStorage.setItem('nav.' + k, JSON.stringify(v)); } catch {} },
+};
+
+const ACCENTS = {
+  orange: { name: 'Pomarańczowy', c: '#ff5a1f', light: '#ffc2a3' },
+  violet: { name: 'Fioletowy', c: '#7b68ff', light: '#d6d0ff' },
+  blue:   { name: 'Niebieski', c: '#0a84ff', light: '#b5d9ff' },
+  green:  { name: 'Zielony', c: '#30d158', light: '#b9f5c8' },
+  pink:   { name: 'Różowy', c: '#ff375f', light: '#ffc0cd' },
+};
+
+const settings = {
+  accent: store.get('accent', 'orange'),
+  voice: store.get('voice', true),
+  view: store.get('view', 'focus'),
+};
+if (!ACCENTS[settings.accent]) settings.accent = 'orange';
+const accent = () => ACCENTS[settings.accent];
+
+const ROUTERS = {
+  car: 'https://routing.openstreetmap.de/routed-car/route/v1/driving/',
+  bike: 'https://routing.openstreetmap.de/routed-bike/route/v1/driving/',
+  foot: 'https://routing.openstreetmap.de/routed-foot/route/v1/driving/',
+};
+const NOMINATIM = 'https://nominatim.openstreetmap.org/';
+const STYLES = {
+  dark: 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json',
+  light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
+};
+const DEFAULT_CENTER = { lat: 52.2297, lon: 21.0122 }; // Warszawa
+
+const state = {
+  here: null,     // {lat, lon, acc, heading, speed}
+  dest: null,     // {name, sub, lat, lon}
+  mode: 'car',
+  route: null,
+  nav: null,
+  map: null,
+  mapReady: false,
+  follow: false,
+  meMarker: null,
+  destMarker: null,
+  routeReq: 0,
+};
+
+/* ---------------- Formatowanie ---------------- */
+
+function fmtDist(m) {
+  if (m < 1000) {
+    const r = m < 100 ? Math.max(0, Math.round(m / 5) * 5) : Math.round(m / 10) * 10;
+    return { v: String(r), u: 'm', s: `${r} m` };
+  }
+  const km = m / 1000;
+  const v = (km < 10 ? km.toFixed(1) : km.toFixed(0)).replace('.', ',');
+  return { v, u: 'km', s: `${v} km` };
+}
+
+function fmtDur(sec) {
+  const min = Math.max(1, Math.round(sec / 60));
+  if (min < 60) return { v: String(min), u: 'min', s: `${min} min` };
+  const h = Math.floor(min / 60), m = min % 60;
+  return { v: `${h}:${String(m).padStart(2, '0')}`, u: 'godz.', s: m ? `${h} godz. ${m} min` : `${h} godz.` };
+}
+
+function fmtClock(date) {
+  return date.toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' });
+}
+
+function sayDist(m) {
+  if (m < 1000) {
+    const r = m >= 200 ? Math.round(m / 50) * 50 : Math.round(m / 10) * 10;
+    return `${r} metrów`;
+  }
+  const half = Math.round(m / 500) / 2;
+  if (Number.isInteger(half)) {
+    if (half === 1) return 'kilometr';
+    if (half >= 2 && half <= 4) return `${half} kilometry`;
+    return `${half} kilometrów`;
+  }
+  return `${String(half).replace('.', ',')} kilometra`;
+}
+
+function haversine(a, b) {
+  const R = 6371000, r = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+function angDiff(a, b) {
+  let d = (b - a) % TAU;
+  if (d > Math.PI) d -= TAU;
+  if (d < -Math.PI) d += TAU;
+  return d;
+}
+
+/* ---------------- Ikony ---------------- */
+
+const ICONS = {
+  straight: '<path d="M12 20.5V4.5M6.5 10 12 4.5 17.5 10"/>',
+  right: '<path d="M7 20.5v-8a5 5 0 0 1 5-5h7.5M15 3l4.5 4.5L15 12"/>',
+  left: '<path d="M17 20.5v-8a5 5 0 0 0-5-5H4.5M9 3 4.5 7.5 9 12"/>',
+  'slight right': '<path d="M8 20.5v-6.5L16.5 5.5M10.5 5h6.5v6.5"/>',
+  'slight left': '<path d="M16 20.5v-6.5L7.5 5.5M13.5 5H7v6.5"/>',
+  'sharp right': '<path d="M8 3.5v12l8.5-8.5M16.5 13.5V7H10"/>',
+  'sharp left': '<path d="M16 3.5v12L7.5 7M7.5 13.5V7H14"/>',
+  uturn: '<path d="M16.5 20.5V10a4.5 4.5 0 0 0-9 0v6.5M3.5 12.5l4 4 4-4"/>',
+  roundabout: '<circle cx="12" cy="10" r="4"/><path d="M12 21v-7M14.9 7.2 19 3M14.5 3H19v4.5"/>',
+  arrive: '<path d="M12 21.5s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10.5" r="2.3"/>',
+  merge: '<path d="M8 20.5V15l8-6V4M12 4h4v4M16 20.5V15l-2.5-1.9"/>',
+  fork: '<path d="M12 20.5V13l-5-6M12 13l5-6M4.5 8V4.5H8M19.5 8V4.5H16"/>',
+};
+const svgIcon = (k) => `<svg viewBox="0 0 24 24">${ICONS[k] || ICONS.straight}</svg>`;
+
+const UI_ICONS = {
+  pin: '<path d="M12 21s-6-5.5-6-10.5a6 6 0 0 1 12 0C18 15.5 12 21 12 21z"/><circle cx="12" cy="10.5" r="2" class="fill"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
+  voiceOn: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  voiceOff: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>',
+  map: '<path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  focus: '<path d="M12 3.5 19 20l-7-3.5L5 20z"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/>',
+};
+const uiIcon = (k) => `<svg viewBox="0 0 24 24">${UI_ICONS[k]}</svg>`;
+
+/* ---------------- Toast ---------------- */
+
+let toastTimer;
+function toast(msg, ms = 2600) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+/* ---------------- Akcent ---------------- */
+
+function applyAccent() {
+  const a = accent();
+  document.documentElement.style.setProperty('--accent', a.c);
+  document.documentElement.style.setProperty('--accent-light', a.light);
+  if (state.mapReady && state.map.getLayer('route-line')) {
+    state.map.setPaintProperty('route-glow', 'line-color', a.c);
+    state.map.setPaintProperty('route-line', 'line-color', a.c);
+    state.map.setPaintProperty('route-core', 'line-color', a.light);
+  }
+}
+
+/* ---------------- Mapa ---------------- */
+
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+
+function initMap() {
+  if (!window.maplibregl) { console.warn('MapLibre niedostępne'); return; }
+  let map;
+  try {
+    map = new maplibregl.Map({
+      container: 'map',
+      style: darkQuery.matches ? STYLES.dark : STYLES.light,
+      center: [DEFAULT_CENTER.lon, DEFAULT_CENTER.lat],
+      zoom: 12,
+      attributionControl: { compact: true },
+      maxPitch: 70,
+    });
+  } catch (e) {
+    console.warn('Mapa nie wystartowała', e);
+    return;
+  }
+  state.map = map;
+  map.on('style.load', () => {
+    state.mapReady = true;
+    addRouteLayers();
+    if (state.route) setRouteOnMap(state.route);
+  });
+  map.on('error', (e) => console.warn('map:', e && e.error ? e.error.message : e));
+  map.on('dragstart', () => setFollow(false));
+  darkQuery.addEventListener?.('change', () => {
+    map.setStyle(darkQuery.matches ? STYLES.dark : STYLES.light);
+  });
+  setupLongPress(map);
+}
+
+function addRouteLayers() {
+  const map = state.map, a = accent();
+  if (map.getSource('route')) return;
+  map.addSource('route', { type: 'geojson', data: emptyFC() });
+  map.addLayer({
+    id: 'route-glow', type: 'line', source: 'route',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': a.c, 'line-width': 18, 'line-blur': 12, 'line-opacity': 0.55 },
+  });
+  map.addLayer({
+    id: 'route-line', type: 'line', source: 'route',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': a.c, 'line-width': 7 },
+  });
+  map.addLayer({
+    id: 'route-core', type: 'line', source: 'route',
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': a.light, 'line-width': 2, 'line-opacity': 0.9 },
+  });
+}
+
+const emptyFC = () => ({ type: 'FeatureCollection', features: [] });
+
+function setRouteOnMap(route) {
+  if (!state.mapReady) return;
+  const src = state.map.getSource('route');
+  if (!src) return;
+  src.setData(route ? { type: 'Feature', geometry: { type: 'LineString', coordinates: route.coords }, properties: {} } : emptyFC());
+}
+
+function fitRoute(route) {
+  if (!state.map) return;
+  const b = new maplibregl.LngLatBounds();
+  route.coords.forEach((c) => b.extend(c));
+  const sheet = $('#sheet-route');
+  const wide = innerWidth >= 700;
+  state.map.fitBounds(b, {
+    padding: {
+      top: 80,
+      bottom: wide ? 60 : (sheet.offsetHeight || 300) + 40,
+      left: wide ? 440 : 40,
+      right: 70,
+    },
+    duration: 900, pitch: 0, bearing: 0, maxZoom: 16,
+  });
+}
+
+function updateMeMarker() {
+  if (!state.map || !state.here) return;
+  if (!state.meMarker) {
+    const el = document.createElement('div');
+    el.className = 'me-dot';
+    state.meMarker = new maplibregl.Marker({ element: el }).setLngLat([state.here.lon, state.here.lat]).addTo(state.map);
+  } else {
+    state.meMarker.setLngLat([state.here.lon, state.here.lat]);
+  }
+}
+
+function setDestMarker(p) {
+  if (!state.map) return;
+  if (state.destMarker) { state.destMarker.remove(); state.destMarker = null; }
+  if (!p) return;
+  const el = document.createElement('div');
+  el.className = 'dest-pin';
+  state.destMarker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] }).setLngLat([p.lon, p.lat]).addTo(state.map);
+}
+
+function setFollow(on) {
+  state.follow = on;
+  $('#btn-locate').classList.toggle('following', on);
+}
+
+function setupLongPress(map) {
+  let timer = null, start = null;
+  const canvas = map.getCanvasContainer();
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  canvas.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || state.nav) return cancel();
+    const t = e.touches[0];
+    const r = canvas.getBoundingClientRect();
+    start = { x: t.clientX, y: t.clientY, px: t.clientX - r.left, py: t.clientY - r.top };
+    cancel();
+    timer = setTimeout(() => {
+      const ll = map.unproject([start.px, start.py]);
+      navigator.vibrate?.(10);
+      pickPoint(ll.lat, ll.lng);
+    }, 550);
+  }, { passive: true });
+  canvas.addEventListener('touchmove', (e) => {
+    if (!timer || !start) return;
+    const t = e.touches[0];
+    if (Math.hypot(t.clientX - start.x, t.clientY - start.y) > 10) cancel();
+  }, { passive: true });
+  canvas.addEventListener('touchend', cancel);
+  map.on('contextmenu', (e) => { if (!state.nav) pickPoint(e.lngLat.lat, e.lngLat.lng); });
+}
+
+async function pickPoint(lat, lon) {
+  const place = { name: 'Wybrane miejsce', sub: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, lat, lon };
+  selectDest(place, false);
+  try {
+    const p = new URLSearchParams({ format: 'jsonv2', lat, lon, zoom: 18, addressdetails: 1, 'accept-language': 'pl' });
+    const r = await fetch(NOMINATIM + 'reverse?' + p);
+    const data = await r.json();
+    if (data && data.display_name && state.dest === place) {
+      const f = fromNominatim(data);
+      place.name = f.name; place.sub = f.sub;
+      $('#dest-name').textContent = place.name;
+      $('#dest-addr').textContent = place.sub;
+    }
+  } catch {}
+}
+
+/* ---------------- Geolokalizacja ---------------- */
+
+let geoWatch = null, geoWarned = false;
+function startGeo() {
+  if (!('geolocation' in navigator) || geoWatch !== null) return;
+  geoWatch = navigator.geolocation.watchPosition(
+    (p) => {
+      const first = !state.here;
+      state.here = {
+        lat: p.coords.latitude, lon: p.coords.longitude,
+        acc: p.coords.accuracy, heading: p.coords.heading, speed: p.coords.speed,
+      };
+      updateMeMarker();
+      if (first && state.map && !state.route) {
+        state.map.flyTo({ center: [state.here.lon, state.here.lat], zoom: 15, duration: 1200 });
+        setFollow(true);
+      } else if (state.follow && state.map && !state.nav && !state.route) {
+        state.map.easeTo({ center: [state.here.lon, state.here.lat], duration: 600 });
+      }
+      onNavFix();
+    },
+    (err) => {
+      if (!geoWarned) {
+        geoWarned = true;
+        toast(err.code === 1 ? 'Brak dostępu do lokalizacji — włącz go w ustawieniach' : 'Nie udało się ustalić lokalizacji');
+      }
+      if (err.code === 1) { navigator.geolocation.clearWatch(geoWatch); geoWatch = null; }
+    },
+    { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 }
+  );
+}
+
+function origin() {
+  if (state.here) return state.here;
+  if (state.map) { const c = state.map.getCenter(); return { lat: c.lat, lon: c.lng, approx: true }; }
+  return { ...DEFAULT_CENTER, approx: true };
+}
+
+/* ---------------- Wyszukiwanie ---------------- */
+
+const searchInput = $('#search-input');
+let searchTimer, searchAbort;
+
+function fromNominatim(r) {
+  const parts = (r.display_name || '').split(', ');
+  const a = r.address || {};
+  const name = r.name || [a.road, a.house_number].filter(Boolean).join(' ') || parts[0];
+  const city = a.city || a.town || a.village || a.municipality || a.county || '';
+  const street = [a.road, a.house_number].filter(Boolean).join(' ');
+  let sub = [street !== name ? street : '', city].filter(Boolean).join(', ');
+  if (!sub) sub = parts.slice(1, 3).join(', ');
+  return { name, sub, lat: +r.lat, lon: +r.lon };
+}
+
+function getRecents() { return store.get('recents', []); }
+function addRecent(p) {
+  const list = getRecents().filter((r) => !(Math.abs(r.lat - p.lat) < 1e-5 && Math.abs(r.lon - p.lon) < 1e-5));
+  list.unshift({ name: p.name, sub: p.sub, lat: p.lat, lon: p.lon });
+  store.set('recents', list.slice(0, 8));
+}
+
+function resultItem(p, recent) {
+  const b = document.createElement('button');
+  b.className = 'result';
+  const d = state.here ? fmtDist(haversine(state.here, p)).s : '';
+  b.innerHTML = `
+    <span class="r-icon ${recent ? 'recent' : ''}">${uiIcon(recent ? 'clock' : 'pin')}</span>
+    <span class="r-text"><span class="r-main"><div class="r-name"></div><div class="r-sub"></div></span><span class="r-dist">${d}</span></span>`;
+  b.querySelector('.r-name').textContent = p.name;
+  b.querySelector('.r-sub').textContent = p.sub || '';
+  b.addEventListener('click', () => { searchInput.blur(); collapseSearch(); selectDest(p); });
+  return b;
+}
+
+function renderRecents() {
+  const box = $('#results');
+  box.innerHTML = '';
+  const rec = getRecents();
+  box.classList.toggle('has-recents', rec.length > 0);
+  if (!rec.length) return;
+  const t = document.createElement('div');
+  t.className = 'section-title';
+  t.textContent = 'Ostatnie';
+  box.appendChild(t);
+  rec.forEach((p) => box.appendChild(resultItem(p, true)));
+}
+
+function renderResults(list, msg) {
+  const box = $('#results');
+  box.innerHTML = '';
+  box.classList.remove('has-recents');
+  if (!list.length) {
+    box.innerHTML = `<div class="empty">${msg || 'Brak wyników'}</div>`;
+    return;
+  }
+  list.forEach((p) => box.appendChild(resultItem(p, false)));
+}
+
+async function search(q) {
+  searchAbort?.abort();
+  searchAbort = new AbortController();
+  const c = state.here || origin();
+  const p = new URLSearchParams({ q, format: 'jsonv2', addressdetails: 1, limit: 8, 'accept-language': 'pl' });
+  p.set('viewbox', [c.lon - 0.6, c.lat + 0.4, c.lon + 0.6, c.lat - 0.4].join(','));
+  try {
+    const r = await fetch(NOMINATIM + 'search?' + p, { signal: searchAbort.signal });
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json();
+    const list = data.map(fromNominatim);
+    renderResults(list);
+  } catch (e) {
+    if (e.name !== 'AbortError') renderResults([], 'Brak połączenia z wyszukiwarką');
+  }
+}
+
+function expandSearch() {
+  $('#sheet-search').classList.add('expanded');
+  $('#search-cancel').hidden = false;
+  if (!searchInput.value.trim()) renderRecents();
+}
+function collapseSearch() {
+  $('#sheet-search').classList.remove('expanded');
+  $('#search-cancel').hidden = true;
+}
+
+searchInput.addEventListener('focus', expandSearch);
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  const q = searchInput.value.trim();
+  $('#search-clear').hidden = !q;
+  if (q.length < 3) { searchAbort?.abort(); renderRecents(); return; }
+  searchTimer = setTimeout(() => search(q), 380);
+});
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { clearTimeout(searchTimer); const q = searchInput.value.trim(); if (q) search(q); }
+});
+$('#search-clear').addEventListener('click', () => {
+  searchInput.value = ''; $('#search-clear').hidden = true; renderRecents(); searchInput.focus();
+});
+$('#search-cancel').addEventListener('click', () => {
+  searchInput.value = ''; $('#search-clear').hidden = true; searchInput.blur(); collapseSearch(); renderRecents();
+});
+
+/* ---------------- Arkusze ---------------- */
+
+function showSheet(id) {
+  ['#sheet-search', '#sheet-route', '#sheet-settings'].forEach((s) => { $(s).hidden = s !== id; });
+}
+
+/* ---------------- Trasa ---------------- */
+
+function selectDest(p, remember = true) {
+  state.dest = p;
+  if (remember) addRecent(p);
+  $('#dest-name').textContent = p.name;
+  $('#dest-addr').textContent = p.sub || '';
+  showSheet('#sheet-route');
+  setDestMarker(p);
+  setFollow(false);
+  computeRoute();
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  const btns = [...document.querySelectorAll('#mode button')];
+  btns.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  const i = btns.findIndex((b) => b.dataset.mode === mode);
+  $('.seg-thumb').style.transform = `translateX(${i * 100}%)`;
+}
+
+document.querySelectorAll('#mode button').forEach((b) =>
+  b.addEventListener('click', () => {
+    if (state.mode === b.dataset.mode) return;
+    setMode(b.dataset.mode);
+    computeRoute();
+  })
+);
+
+async function fetchRoute(from, to, mode) {
+  const url = `${ROUTERS[mode]}${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  if (data.code !== 'Ok' || !data.routes || !data.routes.length) throw new Error(data.message || 'Brak trasy');
+  return buildRoute(data.routes[0], mode);
+}
+
+async function computeRoute() {
+  const req = ++state.routeReq;
+  const from = origin();
+  const to = state.dest;
+  $('#btn-go').disabled = true;
+  $('#btn-sim').disabled = true;
+  $('#route-time').textContent = '—';
+  $('#route-meta').textContent = 'Wyznaczam trasę…';
+  if (from.approx) toast('Brak GPS — trasa od środka mapy');
+  try {
+    const route = await fetchRoute(from, to, state.mode);
+    if (req !== state.routeReq) return;
+    state.route = route;
+    const t = fmtDur(route.duration), d = fmtDist(route.total);
+    $('#route-time').innerHTML = `${t.v}<small>${t.u === 'min' ? ' min' : ' godz.'}</small>`;
+    $('#route-meta').textContent = `${d.s} · przyjazd ${fmtClock(new Date(Date.now() + route.duration * 1000))}`;
+    $('#btn-go').disabled = false;
+    $('#btn-sim').disabled = false;
+    setRouteOnMap(route);
+    fitRoute(route);
+  } catch (e) {
+    if (req !== state.routeReq) return;
+    console.warn(e);
+    state.route = null;
+    setRouteOnMap(null);
+    $('#route-meta').textContent = 'Nie udało się wyznaczyć trasy';
+    $('#btn-sim').disabled = true;
+  }
+}
+
+$('#route-close').addEventListener('click', () => {
+  state.dest = null; state.route = null; state.routeReq++;
+  setRouteOnMap(null); setDestMarker(null);
+  showSheet('#sheet-search');
+  if (state.here && state.map) state.map.flyTo({ center: [state.here.lon, state.here.lat], zoom: 15, pitch: 0, bearing: 0 });
+});
+
+/* ---------- Geometria trasy (w metrach, układ lokalny) ---------- */
+
+function buildRoute(r, mode) {
+  const raw = r.geometry.coordinates;
+  const lon0 = raw[0][0], lat0 = raw[0][1];
+  const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110574;
+  const toXY = (lon, lat) => [(lon - lon0) * kx, (lat - lat0) * ky];
+  const fromXY = (x, y) => [x / kx + lon0, y / ky + lat0];
+
+  const coords = [], xy = [], cum = [];
+  for (const c of raw) {
+    const p = toXY(c[0], c[1]);
+    if (xy.length) {
+      const q = xy[xy.length - 1];
+      const d = Math.hypot(p[0] - q[0], p[1] - q[1]);
+      if (d < 0.3) continue;
+      cum.push(cum[cum.length - 1] + d);
+    } else cum.push(0);
+    xy.push(p); coords.push(c);
+  }
+  if (xy.length < 2) { xy.push([xy[0][0], xy[0][1] + 1]); coords.push(raw[raw.length - 1]); cum.push(1); }
+
+  const route = { mode, coords, xy, cum, total: cum[cum.length - 1], duration: r.duration, toXY, fromXY, steps: [] };
+
+  let idx = 0;
+  for (const leg of r.legs) {
+    for (const s of leg.steps) {
+      const m = s.maneuver;
+      const [px, py] = toXY(m.location[0], m.location[1]);
+      const nr = nearest(route, px, py, idx, Math.min(xy.length - 1, idx + 4000));
+      idx = nr.i;
+      route.steps.push({
+        type: m.type, mod: m.modifier, exit: m.exit,
+        name: s.name || '', ref: s.ref || '',
+        rotary: s.rotary_name || '',
+        at: nr.d, dur: s.duration, dist: s.distance,
+      });
+    }
+  }
+  // Ostatni manewr to zawsze przyjazd na koniec trasy
+  const last = route.steps[route.steps.length - 1];
+  if (last) last.at = Math.max(last.at, route.total);
+  return route;
+}
+
+function nearest(route, x, y, i0 = 0, i1 = route.xy.length - 1) {
+  const xy = route.xy;
+  let best = { off: Infinity, d: 0, i: 0 };
+  i0 = clamp(i0, 0, xy.length - 2); i1 = clamp(i1, 1, xy.length - 1);
+  for (let i = i0; i < i1; i++) {
+    const a = xy[i], b = xy[i + 1];
+    const vx = b[0] - a[0], vy = b[1] - a[1];
+    const L2 = vx * vx + vy * vy || 1;
+    const t = clamp(((x - a[0]) * vx + (y - a[1]) * vy) / L2, 0, 1);
+    const qx = a[0] + vx * t, qy = a[1] + vy * t;
+    const off = Math.hypot(x - qx, y - qy);
+    if (off < best.off) best = { off, d: route.cum[i] + Math.sqrt(L2) * t, i };
+  }
+  return best;
+}
+
+function segIndex(route, d) {
+  const c = route.cum;
+  let lo = 0, hi = c.length - 1;
+  if (d <= 0) return 0;
+  if (d >= c[hi]) return hi - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= d) lo = m; else hi = m; }
+  return lo;
+}
+
+function pointAt(route, d) {
+  const i = segIndex(route, d);
+  const a = route.xy[i], b = route.xy[i + 1];
+  const L = route.cum[i + 1] - route.cum[i] || 1;
+  const t = clamp((d - route.cum[i]) / L, 0, 1);
+  return { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, i };
+}
+
+function bearingAt(route, d1, d2) {
+  const a = pointAt(route, clamp(d1, 0, route.total)), b = pointAt(route, clamp(d2, 0, route.total));
+  if (Math.hypot(b.x - a.x, b.y - a.y) < 0.5) {
+    const i = segIndex(route, d1), p = route.xy[i], q = route.xy[i + 1];
+    return Math.atan2(q[0] - p[0], q[1] - p[1]);
+  }
+  return Math.atan2(b.x - a.x, b.y - a.y); // zgodnie z ruchem wskazówek od północy
+}
+
+/* ---------------- Opisy manewrów (PL) ---------------- */
+
+const DIR = {
+  left: 'w lewo', right: 'w prawo',
+  'slight left': 'lekko w lewo', 'slight right': 'lekko w prawo',
+  'sharp left': 'ostro w lewo', 'sharp right': 'ostro w prawo',
+};
+const ORD = ['pierwszym', 'drugim', 'trzecim', 'czwartym', 'piątym', 'szóstym', 'siódmym', 'ósmym', 'dziewiątym'];
+
+function turnVerb(mod) {
+  if (!mod || mod === 'straight') return 'Jedź prosto';
+  if (mod === 'uturn') return 'Zawróć';
+  return 'Skręć ' + DIR[mod];
+}
+
+function iconFor(s) {
+  if (s.type === 'arrive') return 'arrive';
+  if (s.type === 'roundabout' || s.type === 'rotary' || s.type === 'roundabout turn') return 'roundabout';
+  if (s.type === 'merge') return 'merge';
+  if (s.type === 'fork' && (!s.mod || s.mod === 'straight')) return 'fork';
+  return ICONS[s.mod] ? s.mod : 'straight';
+}
+
+function describe(s) {
+  const name = s.name || s.ref || '';
+  let verb, joinW = false;
+  switch (s.type) {
+    case 'arrive':
+      return { label: 'Cel podróży', title: state.dest?.name || 'Cel', say: 'Jesteś u celu', icon: 'arrive' };
+    case 'depart':
+      verb = 'Ruszaj'; joinW = !!name;
+      return { label: name ? 'Jedź ulicą' : 'Start', title: name || 'Ruszaj', say: name ? `Jedź ulicą ${name}` : 'Ruszaj', icon: 'straight' };
+    case 'roundabout':
+    case 'rotary':
+    case 'roundabout turn':
+      verb = s.exit ? `Na rondzie zjedź ${ORD[s.exit - 1] || s.exit + '.'} zjazdem` : 'Wjedź na rondo';
+      break;
+    case 'exit roundabout':
+    case 'exit rotary':
+      verb = 'Zjedź z ronda'; joinW = true; break;
+    case 'merge':
+      verb = 'Włącz się do ruchu'; break;
+    case 'on ramp':
+      verb = DIR[s.mod] ? `Wjedź na łącznicę ${DIR[s.mod]}` : 'Wjedź na łącznicę'; break;
+    case 'off ramp':
+      verb = DIR[s.mod] ? `Zjedź ${DIR[s.mod]}` : 'Zjedź'; joinW = true; break;
+    case 'fork':
+      verb = s.mod && s.mod.includes('left') ? 'Na rozwidleniu trzymaj się lewej'
+        : s.mod && s.mod.includes('right') ? 'Na rozwidleniu trzymaj się prawej' : 'Na rozwidleniu jedź prosto';
+      break;
+    case 'end of road':
+      verb = 'Na końcu drogi ' + turnVerb(s.mod).toLowerCase(); joinW = true; break;
+    case 'continue':
+    case 'new name':
+      verb = s.mod && s.mod !== 'straight' ? turnVerb(s.mod) : 'Jedź dalej'; joinW = true; break;
+    default:
+      verb = turnVerb(s.mod); joinW = true;
+  }
+  if (!name) return { label: 'Następny manewr', title: verb, say: verb, icon: iconFor(s) };
+  return {
+    label: joinW ? `${verb} w` : verb,
+    title: name,
+    say: `${verb}, ${name}`,
+    icon: iconFor(s),
+  };
+}
+
+/* ---------------- Głos ---------------- */
+
+let plVoice = null;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return;
+  const vs = speechSynthesis.getVoices();
+  plVoice = vs.find((v) => v.lang === 'pl-PL' && /Zosia|Ewa|Premium|Enhanced/i.test(v.name)) || vs.find((v) => v.lang && v.lang.startsWith('pl')) || null;
+}
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
+
+function speak(text) {
+  if (!settings.voice || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'pl-PL';
+    if (plVoice) u.voice = plVoice;
+    u.rate = 1.02;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+
+const VOICE_LEVELS = { car: [600, 180, 35], bike: [250, 70, 15], foot: [120, 40, 10] };
+
+/* ---------------- Nawigacja ---------------- */
+
+let wakeLock = null;
+async function requestWake() {
+  try { if ('wakeLock' in navigator && state.nav) wakeLock = await navigator.wakeLock.request('screen'); } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.nav) requestWake(); });
+
+const SIM_SPEED = { car: 16, bike: 5.5, foot: 1.6 }; // m/s
+const SIM_MULS = [1, 3, 10];
+
+function startNav(sim) {
+  const route = state.route;
+  if (!route) return;
+  // „Odblokuj” syntezę mowy w geście użytkownika (iOS)
+  if (settings.voice && 'speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch {} }
+
+  let d0 = 0;
+  if (!sim && state.here) {
+    const [x, y] = route.toXY(state.here.lon, state.here.lat);
+    d0 = nearest(route, x, y).d;
+  }
+  const h0 = bearingAt(route, d0, d0 + 30);
+  state.nav = {
+    sim, d: d0, est: d0, measured: d0, speed: 0,
+    simMul: SIM_MULS[0], simSpeed: 0,
+    camH: h0, arrowH: h0, idx: segIndex(route, d0),
+    stepIdx: -1, announced: new Set(), offCount: 0, rerouting: false,
+    arrived: false, lastUi: 0, lastT: performance.now(), lastFixT: performance.now(),
+  };
+
+  document.body.classList.add('navigating');
+  const nav = $('#nav');
+  nav.hidden = false;
+  nav.classList.remove('arrived');
+  nav.classList.toggle('map-view', settings.view === 'map');
+  $('#fabs').hidden = true;
+  showSheet(null);
+  $('#nav-sim-speed').hidden = !sim;
+  $('#nav-sim-speed').textContent = '1×';
+  updateNavButtons();
+  if (settings.view === 'map') enterMapNav();
+  requestWake();
+
+  const first = route.steps[0];
+  if (first) speak(describe(first).say);
+  requestAnimationFrame(navFrame);
+}
+
+function stopNav() {
+  state.nav = null;
+  document.body.classList.remove('navigating');
+  $('#nav').hidden = true;
+  $('#fabs').hidden = false;
+  try { speechSynthesis.cancel(); } catch {}
+  try { wakeLock?.release(); } catch {}
+  wakeLock = null;
+  if (state.map) {
+    state.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+    state.map.resize();
+  }
+  showSheet('#sheet-route');
+  if (state.route) fitRoute(state.route);
+}
+
+function enterMapNav() {
+  if (!state.map) return;
+  state.map.setPadding({ top: innerHeight * 0.32, bottom: 0, left: 0, right: 0 });
+}
+
+function updateNavButtons() {
+  $('#nav-voice').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff');
+  $('#nav-view').innerHTML = uiIcon(settings.view === 'map' ? 'focus' : 'map');
+}
+
+$('#btn-go').addEventListener('click', () => startNav(false));
+$('#btn-sim').addEventListener('click', () => startNav(true));
+$('#nav-end').addEventListener('click', stopNav);
+$('#nav-voice').addEventListener('click', () => {
+  settings.voice = !settings.voice; store.set('voice', settings.voice);
+  if (!settings.voice) try { speechSynthesis.cancel(); } catch {}
+  updateNavButtons();
+  toast(settings.voice ? 'Głos włączony' : 'Głos wyciszony', 1400);
+});
+$('#nav-view').addEventListener('click', () => {
+  settings.view = settings.view === 'map' ? 'focus' : 'map';
+  store.set('view', settings.view);
+  $('#set-view').value = settings.view;
+  $('#nav').classList.toggle('map-view', settings.view === 'map');
+  if (settings.view === 'map') { enterMapNav(); if (!state.map) toast('Mapa niedostępna'); }
+  updateNavButtons();
+});
+$('#nav-sim-speed').addEventListener('click', () => {
+  const n = state.nav; if (!n) return;
+  const i = (SIM_MULS.indexOf(n.simMul) + 1) % SIM_MULS.length;
+  n.simMul = SIM_MULS[i];
+  $('#nav-sim-speed').textContent = n.simMul + '×';
+});
+
+function onNavFix() {
+  const nav = state.nav, route = state.route;
+  if (!nav || nav.sim || !route || !state.here) return;
+  const [x, y] = route.toXY(state.here.lon, state.here.lat);
+  let nr = nearest(route, x, y, nav.idx - 30, nav.idx + 400);
+  if (nr.off > 60) nr = nearest(route, x, y);
+  const now = performance.now();
+  const tol = Math.max(35, (state.here.acc || 0) * 1.2);
+  if (nr.off > tol) {
+    nav.offCount++;
+    if (nav.offCount >= 4 && !nav.rerouting) reroute();
+    return;
+  }
+  nav.offCount = 0;
+  const dt = (now - nav.lastFixT) / 1000;
+  const sp = state.here.speed;
+  if (sp != null && sp >= 0) nav.speed = sp;
+  else if (dt > 0.2) nav.speed = clamp((nr.d - nav.measured) / dt, 0, 60);
+  if (nav.speed < 0.6) nav.speed = 0;
+  nav.measured = nr.d;
+  nav.idx = nr.i;
+  nav.lastFixT = now;
+}
+
+async function reroute() {
+  const nav = state.nav;
+  nav.rerouting = true;
+  toast('Zmieniam trasę…', 1800);
+  try {
+    const route = await fetchRoute(state.here, state.dest, state.route.mode);
+    if (state.nav !== nav) return;
+    state.route = route;
+    setRouteOnMap(route);
+    Object.assign(nav, { d: 0, est: 0, measured: 0, idx: 0, stepIdx: -1, announced: new Set(), offCount: 0 });
+    nav.camH = nav.arrowH = bearingAt(route, 0, 30);
+    speak('Trasa zmieniona');
+  } catch {
+    toast('Nie udało się zmienić trasy');
+  } finally {
+    nav.rerouting = false;
+  }
+}
+
+function navFrame(t) {
+  const nav = state.nav;
+  if (!nav) return;
+  const route = state.route;
+  const dt = clamp((t - nav.lastT) / 1000, 0, 0.1);
+  nav.lastT = t;
+
+  if (nav.sim && !nav.arrived) {
+    // Zwolnij przed zakrętem
+    const a1 = bearingAt(route, nav.d, nav.d + 12), a2 = bearingAt(route, nav.d + 12, nav.d + 30);
+    const turn = Math.abs(angDiff(a1, a2));
+    const base = SIM_SPEED[route.mode] || 14;
+    const target = base * (turn > 0.9 ? 0.35 : turn > 0.45 ? 0.6 : 1);
+    nav.simSpeed += (target - nav.simSpeed) * Math.min(1, dt * 1.2);
+    nav.d = Math.min(route.total, nav.d + nav.simSpeed * nav.simMul * dt);
+    nav.speed = nav.simSpeed * nav.simMul;
+  } else if (!nav.sim) {
+    nav.est += nav.speed * dt;
+    nav.est += (nav.measured - nav.est) * Math.min(1, dt * 1.6);
+    nav.d = clamp(nav.est, 0, route.total);
+  }
+
+  // Kamera: wygładzony kierunek z wyprzedzeniem
+  const look = bearingAt(route, nav.d - 4, nav.d + 35);
+  nav.camH += angDiff(nav.camH, look) * Math.min(1, dt * 1.8);
+  const seg = bearingAt(route, nav.d - 1, nav.d + 6);
+  nav.arrowH += angDiff(nav.arrowH, seg) * Math.min(1, dt * 6);
+
+  if (t - nav.lastUi > 120) { nav.lastUi = t; updateNavUi(); }
+
+  if (settings.view === 'map') renderMapNav();
+  else renderFocus(t);
+
+  requestAnimationFrame(navFrame);
+}
+
+function updateNavUi() {
+  const nav = state.nav, route = state.route, steps = route.steps;
+  const d = nav.d;
+
+  let j = steps.findIndex((s, k) => k > 0 && s.at > d + 2);
+  if (j < 0) j = steps.length - 1;
+  const step = steps[j];
+  const prevAt = j > 0 ? steps[j - 1].at : 0;
+  const distTo = Math.max(0, step.at - d);
+  const legLen = Math.max(1, step.at - prevAt);
+  const remaining = Math.max(0, route.total - d);
+
+  if (j !== nav.stepIdx) {
+    nav.stepIdx = j;
+    const desc = describe(step);
+    $('#nav-label').textContent = desc.label;
+    $('#nav-street').textContent = desc.title;
+    const ic = $('#nav-icon');
+    ic.innerHTML = svgIcon(desc.icon);
+    ic.classList.remove('pop'); void ic.offsetWidth; ic.classList.add('pop');
+    const next = steps[j + 1];
+    if (next && next.at - step.at < 160 && step.type !== 'arrive') {
+      $('#nav-then').hidden = false;
+      $('#nav-then-icon').innerHTML = svgIcon(iconFor(next));
+    } else $('#nav-then').hidden = true;
+  }
+
+  $('#nav-bar').style.width = `${clamp(1 - distTo / legLen, 0, 1) * 100}%`;
+  $('#nav-dist').textContent = fmtDist(distTo).s;
+
+  // Pozostały czas wg czasów odcinków
+  let rem = 0;
+  if (j > 0) rem += (steps[j - 1].dur || 0) * clamp(distTo / legLen, 0, 1);
+  for (let k = j; k < steps.length; k++) rem += steps[k].dur || 0;
+  if (!isFinite(rem) || rem <= 0) rem = route.duration * (remaining / route.total);
+  if (nav.sim && nav.simMul > 1) rem /= nav.simMul;
+  const rt = fmtDur(rem), rd = fmtDist(remaining);
+  $('#nav-eta').textContent = fmtClock(new Date(Date.now() + rem * 1000));
+  $('#nav-rtime').textContent = rt.v; $('#nav-rtime-u').textContent = rt.u;
+  $('#nav-rdist').textContent = rd.v; $('#nav-rdist-u').textContent = rd.u;
+
+  // Komunikaty głosowe
+  if (step.type !== 'arrive' || distTo > 0) {
+    const levels = VOICE_LEVELS[route.mode] || VOICE_LEVELS.car;
+    for (let li = 0; li < levels.length; li++) {
+      const lv = levels[li], key = j + ':' + li;
+      if (distTo <= lv && !nav.announced.has(key)) {
+        for (let k = 0; k <= li; k++) nav.announced.add(j + ':' + k);
+        const desc = describe(step);
+        const isNow = li === levels.length - 1;
+        if (!isNow && legLen < lv * 1.15) continue; // odcinek za krótki na zapowiedź
+        if (step.type === 'arrive') speak(isNow ? 'Jesteś u celu' : `Za ${sayDist(distTo)} cel podróży`);
+        else speak(isNow ? desc.say : `Za ${sayDist(distTo)} ${desc.say.charAt(0).toLowerCase()}${desc.say.slice(1)}`);
+        break;
+      }
+    }
+  }
+
+  if (remaining < 12 && !nav.arrived) {
+    nav.arrived = true;
+    $('#nav').classList.add('arrived');
+    $('#nav-bar').style.width = '100%';
+    $('#nav-dist').textContent = 'Na miejscu';
+    if (!nav.announced.has('arrive')) { nav.announced.add('arrive'); speak('Jesteś u celu'); }
+  }
+}
+
+/* ---------- Widok mapy 3D podczas jazdy ---------- */
+
+function renderMapNav() {
+  const nav = state.nav, route = state.route, map = state.map;
+  if (!map) return;
+  const p = pointAt(route, nav.d);
+  const ll = route.fromXY(p.x, p.y);
+  const kmh = nav.speed * 3.6;
+  const zoom = kmh > 90 ? 16 : kmh > 50 ? 16.6 : 17.2;
+  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: 60, zoom });
+  $('.nav-puck').style.transform = `translate(-50%,-50%) rotate(${angDiff(nav.camH, nav.arrowH)}rad)`;
+}
+
+/* ---------- Widok Fokus (świecąca trasa na ciemnym tle) ---------- */
+
+const cv = $('#focus');
+const ctx = cv.getContext('2d');
+
+function renderFocus() {
+  const nav = state.nav, route = state.route, A = accent();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  if (!W || !H) return;
+
+  // Tło
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#0a0a0c';
+  ctx.fillRect(0, 0, W, H);
+  const top = ctx.createLinearGradient(0, 0, 0, H);
+  top.addColorStop(0, '#16161a'); top.addColorStop(0.5, '#0b0b0d'); top.addColorStop(1, '#0a0a0c');
+  ctx.fillStyle = top; ctx.fillRect(0, 0, W, H);
+
+  // Poświata od dołu
+  const g = ctx.createRadialGradient(W / 2, H * 1.08, 0, W / 2, H * 1.08, H * 0.78);
+  g.addColorStop(0, hexA(A.c, 0.85));
+  g.addColorStop(0.28, hexA(A.c, 0.35));
+  g.addColorStop(0.6, hexA(A.c, 0.08));
+  g.addColorStop(1, hexA(A.c, 0));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  const p = pointAt(route, nav.d);
+  const sh = Math.sin(nav.camH), ch = Math.cos(nav.camH);
+  const cx = W / 2, cy = H * 0.63, hy = H * 0.2;
+  const S = Math.min(W, H * 0.62) / 46; // px na metr przy pozycji użytkownika
+  const Dp = 95;                      // siła perspektywy
+
+  const proj = (x, y) => {
+    const dx = x - p.x, dy = y - p.y;
+    const f = dx * sh + dy * ch, r = dx * ch - dy * sh;
+    const k = Dp / (Dp + Math.max(f, -0.62 * Dp));
+    return [cx + r * S * k, hy + (cy - hy) * k, k];
+  };
+
+  // Próbkowanie trasy wokół pozycji
+  const from = Math.max(0, nav.d - 140), to = Math.min(route.total, nav.d + 900);
+  const samples = [];
+  for (let s = from; s <= to; ) {
+    const q = pointAt(route, s);
+    samples.push({ s, x: q.x, y: q.y });
+    if (s === to) break;
+    s = Math.min(to, s + 2.5 + Math.max(0, s - nav.d) * 0.02);
+  }
+  if (samples.length < 2) return;
+
+  // Krawędzie drogi (przesunięte w metrach, więc zwężają się z perspektywą)
+  const HALF = 7.5;
+  const L = [], R = [], C = [];
+  for (let i = 0; i < samples.length; i++) {
+    const a = samples[Math.max(0, i - 1)], b = samples[Math.min(samples.length - 1, i + 1)];
+    let nx = -(b.y - a.y), ny = b.x - a.x;
+    const n = Math.hypot(nx, ny) || 1; nx /= n; ny /= n;
+    const s = samples[i];
+    L.push(proj(s.x + nx * HALF, s.y + ny * HALF));
+    R.push(proj(s.x - nx * HALF, s.y - ny * HALF));
+    C.push(proj(s.x, s.y).concat(s.s));
+  }
+
+  // Nawierzchnia
+  ctx.beginPath();
+  L.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+  for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255,255,255,0.028)';
+  ctx.fill();
+
+  // Linie krawędzi
+  const edgeGrad = ctx.createLinearGradient(0, hy, 0, H);
+  edgeGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  edgeGrad.addColorStop(0.25, 'rgba(255,255,255,0.16)');
+  edgeGrad.addColorStop(1, 'rgba(255,255,255,0.10)');
+  ctx.strokeStyle = edgeGrad;
+  ctx.lineWidth = 1.3 * dpr;
+  for (const E of [L, R]) {
+    ctx.beginPath();
+    E.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+    ctx.stroke();
+  }
+
+  // Świecąca trasa — osobno odcinek przed i za użytkownikiem, każdy jedną ścieżką
+  const ahead = C.filter((q) => q[3] >= nav.d - 0.5);
+  const behind = C.filter((q) => q[3] <= nav.d + 0.5);
+  ahead.unshift([cx, cy, 1, nav.d]); behind.push([cx, cy, 1, nav.d]);
+  const path = (pts) => { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); };
+  const passes = [
+    { w: 13, c: A.c, a: 0.55, blur: 34 },
+    { w: 6.5, c: A.c, a: 1, blur: 10 },
+    { w: 2.4, c: A.light, a: 0.95, blur: 0 },
+  ];
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const ps of passes) {
+    const ga = ctx.createLinearGradient(0, hy + (cy - hy) * 0.1, 0, cy);
+    ga.addColorStop(0, hexA(ps.c, 0)); ga.addColorStop(0.45, hexA(ps.c, ps.a * 0.8)); ga.addColorStop(1, hexA(ps.c, ps.a));
+    const gb = ctx.createLinearGradient(0, cy, 0, H);
+    gb.addColorStop(0, hexA(ps.c, ps.a)); gb.addColorStop(1, hexA(ps.c, ps.a * 0.45));
+    ctx.shadowColor = ps.blur ? hexA(A.c, 0.9) : 'transparent';
+    ctx.shadowBlur = ps.blur * dpr;
+    ctx.lineWidth = ps.w * dpr;
+    if (ahead.length > 1) { ctx.strokeStyle = ga; path(ahead); ctx.stroke(); }
+    if (behind.length > 1) { ctx.strokeStyle = gb; ctx.lineWidth = ps.w * dpr * 1.25; path(behind); ctx.stroke(); }
+  }
+  ctx.shadowBlur = 0;
+
+  // Wygaszenie przy horyzoncie (pod nagłówkiem)
+  const fadeTop = ctx.createLinearGradient(0, 0, 0, hy + H * 0.16);
+  fadeTop.addColorStop(0, 'rgba(18,18,22,1)');
+  fadeTop.addColorStop(0.55, 'rgba(14,14,17,0.92)');
+  fadeTop.addColorStop(1, 'rgba(12,12,14,0)');
+  ctx.fillStyle = fadeTop;
+  ctx.fillRect(0, 0, W, hy + H * 0.16);
+
+  // Strzałka
+  const rel = angDiff(nav.camH, nav.arrowH);
+  const s = 23 * dpr;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rel);
+  ctx.beginPath();
+  ctx.moveTo(0, -s);
+  ctx.lineTo(s * 0.86, s * 0.72);
+  ctx.lineTo(-s * 0.86, s * 0.72);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = A.c;
+  ctx.shadowBlur = 26 * dpr;
+  const fill = ctx.createLinearGradient(0, -s, 0, s);
+  fill.addColorStop(0, '#ffffff');
+  fill.addColorStop(1, A.light);
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.lineWidth = 3.4 * dpr;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------------- Ustawienia ---------------- */
+
+function renderSwatches() {
+  const box = $('#swatches');
+  box.innerHTML = '';
+  for (const [k, a] of Object.entries(ACCENTS)) {
+    const b = document.createElement('button');
+    b.className = 'swatch' + (k === settings.accent ? ' active' : '');
+    b.style.background = `radial-gradient(circle at 50% 120%, ${a.light}, ${a.c} 60%)`;
+    b.style.color = a.c;
+    b.setAttribute('aria-label', a.name);
+    b.addEventListener('click', () => {
+      settings.accent = k; store.set('accent', k);
+      applyAccent(); renderSwatches();
+    });
+    box.appendChild(b);
+  }
+}
+
+let sheetBeforeSettings = '#sheet-search';
+$('#btn-settings').addEventListener('click', () => {
+  if (!$('#sheet-settings').hidden) return;
+  sheetBeforeSettings = !$('#sheet-route').hidden ? '#sheet-route' : '#sheet-search';
+  renderSwatches();
+  $('#set-voice').checked = settings.voice;
+  $('#set-view').value = settings.view;
+  showSheet('#sheet-settings');
+});
+$('#settings-close').addEventListener('click', () => showSheet(sheetBeforeSettings));
+$('#set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; store.set('voice', settings.voice); });
+$('#set-view').addEventListener('change', (e) => { settings.view = e.target.value; store.set('view', settings.view); });
+
+$('#btn-locate').addEventListener('click', () => {
+  startGeo();
+  if (!state.here) { toast('Szukam lokalizacji…'); return; }
+  setFollow(true);
+  state.map?.flyTo({ center: [state.here.lon, state.here.lat], zoom: Math.max(15, state.map.getZoom()), pitch: 0, bearing: 0, duration: 900 });
+});
+
+/* ---------------- Start ---------------- */
+
+applyAccent();
+setMode('car');
+renderRecents();
+initMap();
+startGeo();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// Do testów i debugowania
+window.__nav = { state, buildRoute, startNav, stopNav, describe };

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="108%" r="75%">
+      <stop offset="0" stop-color="#ff5a1f" stop-opacity="1"/>
+      <stop offset="0.35" stop-color="#ff5a1f" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a1a1e"/><stop offset="1" stop-color="#0a0a0c"/>
+    </linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ffc2a3"/>
+    </linearGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="14"/></filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <path d="M196 520 C 210 400, 250 330, 256 120" stroke="#ff5a1f" stroke-width="44" fill="none" stroke-linecap="round" opacity="0.5" filter="url(#blur)"/>
+  <path d="M196 520 C 210 400, 250 330, 256 120" stroke="#ff7a45" stroke-width="16" fill="none" stroke-linecap="round"/>
+  <path d="M196 520 C 210 400, 250 330, 256 120" stroke="#ffd0b8" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M256 196 L316 330 L196 330 Z" fill="url(#a)" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>
+</svg>
