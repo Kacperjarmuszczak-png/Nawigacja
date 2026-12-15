@@ -47,7 +47,13 @@ const DEFAULT_CENTER = { lat: 52.2297, lon: 21.0122 }; // Warszawa
 const state = {
   here: null,     // {lat, lon, acc, heading, speed}
   dest: null,     // {name, sub, lat, lon}
-  mode: 'car',
+  from: null,     // null = moja lokalizacja
+  pick: 'to',     // które pole wybieramy
+  mode: store.get('mode', 'transit'),
+  filter: 'all',  // filtr komunikacji
+  when: null,     // null = teraz, inaczej Date
+  arriveBy: false,
+  trip: null,     // wybrane połączenie komunikacji
   route: null,
   nav: null,
   map: null,
@@ -129,6 +135,12 @@ const ICONS = {
   arrive: '<path d="M12 21.5s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10.5" r="2.3"/>',
   merge: '<path d="M8 20.5V15l8-6V4M12 4h4v4M16 20.5V15l-2.5-1.9"/>',
   fork: '<path d="M12 20.5V13l-5-6M12 13l5-6M4.5 8V4.5H8M19.5 8V4.5H16"/>',
+  tram: '<rect x="6" y="5" width="12" height="13" rx="3"/><path d="M6 12h12M9 18l-2 3M15 18l2 3M9 2.5h6M12 2.5V5"/>',
+  bus: '<rect x="5" y="3.5" width="14" height="15" rx="3"/><path d="M5 11h14M8 18.5V21M16 18.5V21M8.5 15h.5M15 15h.5"/>',
+  metro: '<circle cx="12" cy="12" r="8.5"/><path d="M8.2 16V8.2l3.8 5 3.8-5V16"/>',
+  rail: '<rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5M9.5 14h.5M14 14h.5"/>',
+  walk: '<circle cx="13" cy="4.5" r="1.8"/><path d="M10 21l2.2-6.5L15 17v4M12.2 14.5 11 9.5l-3.5 2V15M11 9.5l3.2-1.5L16 11.5l2.5 1"/>',
+  alight: '<path d="M9 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H9M13 8l4 4-4 4M17 12H9"/>',
 };
 // Gładka ścieżka przez punkty (krzywe przez środki odcinków)
 function smoothPath(c, pts) {
@@ -203,6 +215,7 @@ function initMap() {
   map.on('style.load', () => {
     state.mapReady = true;
     addRouteLayers();
+    if (typeof addTransitLayers === 'function') addTransitLayers();
     decorateStyle();
     if (state.route) setRouteOnMap(state.route);
   });
@@ -286,7 +299,7 @@ function fitRoute(route) {
   const wide = innerWidth >= 700;
   state.map.fitBounds(b, {
     padding: {
-      top: 80,
+      top: typeof topPad === 'function' ? topPad() : 80,
       bottom: wide ? 60 : (sheet.offsetHeight || 300) + 40,
       left: wide ? 440 : 40,
       right: 70,
@@ -357,6 +370,7 @@ async function pickPoint(lat, lon) {
       place.name = f.name; place.sub = f.sub;
       $('#dest-name').textContent = place.name;
       $('#dest-addr').textContent = place.sub;
+      updatePlanner();
     }
   } catch {}
 }
@@ -394,6 +408,7 @@ function startGeo() {
 }
 
 function origin() {
+  if (state.from) return state.from;
   if (state.here) return state.here;
   if (state.map) { const c = state.map.getCenter(); return { lat: c.lat, lon: c.lng, approx: true }; }
   return { ...DEFAULT_CENTER, approx: true };
@@ -431,15 +446,21 @@ function resultItem(p, recent) {
     <span class="r-text"><span class="r-main"><div class="r-name"></div><div class="r-sub"></div></span><span class="r-dist">${d}</span></span>`;
   b.querySelector('.r-name').textContent = p.name;
   b.querySelector('.r-sub').textContent = p.sub || '';
-  b.addEventListener('click', () => { searchInput.blur(); collapseSearch(); selectDest(p); });
+  b.addEventListener('click', () => { searchInput.blur(); choosePlace(p); });
   return b;
 }
 
 function renderRecents() {
   const box = $('#results');
   box.innerHTML = '';
+  if (state.pick === 'from') {
+    const me = document.createElement('button');
+    me.className = 'result';
+    me.innerHTML = `<span class="r-icon me">${uiIcon('focus')}</span><span class="r-text"><span class="r-main"><div class="r-name">Moja lokalizacja</div><div class="r-sub">${state.here ? 'GPS' : 'Brak sygnału GPS'}</div></span></span>`;
+    me.addEventListener('click', () => { searchInput.blur(); choosePlace(null); });
+    box.appendChild(me);
+  }
   const rec = getRecents();
-  box.classList.toggle('has-recents', rec.length > 0);
   if (!rec.length) return;
   const t = document.createElement('div');
   t.className = 'section-title';
@@ -476,17 +497,32 @@ async function search(q) {
   }
 }
 
-function expandSearch() {
-  $('#sheet-search').classList.add('expanded');
-  $('#search-cancel').hidden = false;
-  if (!searchInput.value.trim()) renderRecents();
+let sheetBeforePicker = null;
+function openPicker(which) {
+  state.pick = which;
+  sheetBeforePicker = visibleSheet();
+  searchInput.value = '';
+  $('#search-clear').hidden = true;
+  searchInput.placeholder = which === 'from' ? 'Skąd?' : 'Dokąd?';
+  renderRecents();
+  showSheet('#sheet-search');
+  document.body.classList.add('picking');
+  setTimeout(() => searchInput.focus(), 50);
 }
-function collapseSearch() {
-  $('#sheet-search').classList.remove('expanded');
-  $('#search-cancel').hidden = true;
+function closePicker() {
+  document.body.classList.remove('picking');
+  searchInput.blur();
+  showSheet(sheetBeforePicker);
 }
-
-searchInput.addEventListener('focus', expandSearch);
+function choosePlace(p) {
+  document.body.classList.remove('picking');
+  if (p) addRecent(p);
+  if (state.pick === 'from') state.from = p;
+  else state.dest = p;
+  updatePlanner();
+  showSheet(null);
+  plan();
+}
 searchInput.addEventListener('input', () => {
   clearTimeout(searchTimer);
   const q = searchInput.value.trim();
@@ -500,44 +536,119 @@ searchInput.addEventListener('keydown', (e) => {
 $('#search-clear').addEventListener('click', () => {
   searchInput.value = ''; $('#search-clear').hidden = true; renderRecents(); searchInput.focus();
 });
-$('#search-cancel').addEventListener('click', () => {
-  searchInput.value = ''; $('#search-clear').hidden = true; searchInput.blur(); collapseSearch(); renderRecents();
-});
+$('#search-cancel').addEventListener('click', closePicker);
 
 /* ---------------- Arkusze ---------------- */
 
+const SHEETS = ['#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip'];
 function showSheet(id) {
-  ['#sheet-search', '#sheet-route', '#sheet-settings'].forEach((s) => { $(s).hidden = s !== id; });
+  SHEETS.forEach((s) => { $(s).hidden = s !== id; });
+  document.body.classList.toggle('has-sheet', !!id && id !== '#sheet-search');
 }
+function visibleSheet() { return SHEETS.find((s) => !$(s).hidden) || null; }
+
+/* ---------------- Planer ---------------- */
+
+function updatePlanner() {
+  const f = $('#pl-from-v'), t = $('#pl-to-v');
+  f.textContent = state.from ? state.from.name : 'Moja lokalizacja';
+  f.classList.toggle('me', !state.from);
+  t.textContent = state.dest ? state.dest.name : 'Wybierz cel podróży';
+  t.classList.toggle('ph', !state.dest);
+  document.querySelectorAll('#pl-modes button').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
+  $('#pl-opts').hidden = state.mode !== 'transit';
+  document.querySelectorAll('#pl-filter .chip').forEach((b) => b.classList.toggle('active', b.dataset.f === state.filter));
+  const w = state.when;
+  $('#pl-time-v').textContent = !w ? 'Teraz'
+    : `${state.arriveBy ? 'Przyjazd' : 'Odjazd'} ${w.toDateString() === new Date().toDateString() ? '' : w.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' '}${fmtClock(w)}`;
+  $('#pl-time').classList.toggle('active', !!w);
+  requestAnimationFrame(() => {
+    const h = $('#planner').getBoundingClientRect().bottom;
+    document.documentElement.style.setProperty('--planner-b', h + 'px');
+  });
+}
+
+function clearPlan() {
+  state.route = null; state.trip = null; state.routeReq++;
+  setRouteOnMap(null);
+  if (typeof setTransitOnMap === 'function') setTransitOnMap(null);
+}
+
+function plan() {
+  clearPlan();
+  if (!state.dest) { showSheet(null); setDestMarker(null); return; }
+  setDestMarker(state.dest);
+  setFollow(false);
+  if (state.mode === 'transit') { planTransit(); return; }
+  $('#dest-name').textContent = state.dest.name;
+  $('#dest-addr').textContent = state.dest.sub || '';
+  showSheet('#sheet-route');
+  computeRoute();
+}
+
+$('#pl-from').addEventListener('click', () => openPicker('from'));
+$('#pl-to').addEventListener('click', () => openPicker('to'));
+$('#pl-swap').addEventListener('click', () => {
+  if (!state.dest && !state.from) return;
+  const me = state.here ? { name: 'Moja lokalizacja', sub: '', lat: state.here.lat, lon: state.here.lon } : null;
+  const a = state.from || me, b = state.dest;
+  state.from = b && b.name !== 'Moja lokalizacja' ? b : null;
+  state.dest = a;
+  updatePlanner();
+  plan();
+});
+document.querySelectorAll('#pl-modes button').forEach((b) => b.addEventListener('click', () => {
+  if (state.mode === b.dataset.mode) return;
+  state.mode = b.dataset.mode; store.set('mode', state.mode);
+  updatePlanner();
+  if (state.dest) plan();
+}));
+document.querySelectorAll('#pl-filter .chip').forEach((b) => b.addEventListener('click', () => {
+  state.filter = b.dataset.f;
+  updatePlanner();
+  if (state.dest) plan();
+}));
+
+// Wybór godziny
+function toLocalInput(d) {
+  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return z.toISOString().slice(0, 16);
+}
+let timeKind = 'dep', sheetBeforeTime = null;
+function setTimeKind(k) {
+  timeKind = k;
+  const btns = [...document.querySelectorAll('#time-kind button')];
+  btns.forEach((b) => b.classList.toggle('active', b.dataset.k === k));
+  $('#time-kind .seg-thumb').style.transform = `translateX(${k === 'arr' ? 100 : 0}%)`;
+}
+$('#pl-time').addEventListener('click', () => {
+  sheetBeforeTime = visibleSheet();
+  setTimeKind(state.arriveBy ? 'arr' : 'dep');
+  $('#time-input').value = toLocalInput(state.when || new Date());
+  showSheet('#sheet-time');
+});
+document.querySelectorAll('#time-kind button').forEach((b) => b.addEventListener('click', () => setTimeKind(b.dataset.k)));
+$('#time-now').addEventListener('click', () => {
+  state.when = null; state.arriveBy = false;
+  updatePlanner();
+  if (state.dest) plan(); else showSheet(sheetBeforeTime);
+});
+$('#time-ok').addEventListener('click', () => {
+  const v = $('#time-input').value;
+  state.when = v ? new Date(v) : null;
+  state.arriveBy = timeKind === 'arr' && !!state.when;
+  updatePlanner();
+  if (state.dest) plan(); else showSheet(sheetBeforeTime);
+});
 
 /* ---------------- Trasa ---------------- */
 
 function selectDest(p, remember = true) {
   state.dest = p;
   if (remember) addRecent(p);
-  $('#dest-name').textContent = p.name;
-  $('#dest-addr').textContent = p.sub || '';
-  showSheet('#sheet-route');
-  setDestMarker(p);
-  setFollow(false);
-  computeRoute();
+  updatePlanner();
+  plan();
 }
-
-function setMode(mode) {
-  state.mode = mode;
-  const btns = [...document.querySelectorAll('#mode button')];
-  btns.forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-  const i = btns.findIndex((b) => b.dataset.mode === mode);
-  $('.seg-thumb').style.transform = `translateX(${i * 100}%)`;
-}
-
-document.querySelectorAll('#mode button').forEach((b) =>
-  b.addEventListener('click', () => {
-    if (state.mode === b.dataset.mode) return;
-    setMode(b.dataset.mode);
-    computeRoute();
-  })
-);
 
 async function fetchRoute(from, to, mode) {
   const url = `${ROUTERS[mode]}${from.lon},${from.lat};${to.lon},${to.lat}?overview=full&geometries=geojson&steps=true`;
@@ -557,6 +668,7 @@ async function computeRoute() {
   $('#route-time').textContent = '—';
   $('#route-meta').textContent = 'Wyznaczam trasę…';
   if (from.approx) toast('Brak GPS — trasa od środka mapy');
+  if (!to) return;
   try {
     const route = await fetchRoute(from, to, state.mode);
     if (req !== state.routeReq) return;
@@ -578,17 +690,47 @@ async function computeRoute() {
   }
 }
 
+function closeTrip() {
+  state.dest = null;
+  clearPlan();
+  setDestMarker(null);
+  updatePlanner();
+  showSheet(null);
+}
 $('#route-close').addEventListener('click', () => {
-  state.dest = null; state.route = null; state.routeReq++;
-  setRouteOnMap(null); setDestMarker(null);
-  showSheet('#sheet-search');
+  closeTrip();
   if (state.here && state.map) state.map.flyTo({ center: [state.here.lon, state.here.lat], zoom: 15, pitch: 0, bearing: 0 });
 });
 
 /* ---------- Geometria trasy (w metrach, układ lokalny) ---------- */
 
 function buildRoute(r, mode) {
-  const raw = r.geometry.coordinates;
+  const route = buildGeom(r.geometry.coordinates, mode);
+  route.duration = r.duration;
+  const xy = route.xy;
+  let idx = 0;
+  for (const leg of r.legs) {
+    for (const s of leg.steps) {
+      const m = s.maneuver;
+      const [px, py] = route.toXY(m.location[0], m.location[1]);
+      const nr = nearest(route, px, py, idx, Math.min(xy.length - 1, idx + 4000));
+      idx = nr.i;
+      route.steps.push({
+        type: m.type, mod: m.modifier, exit: m.exit,
+        name: s.name || '', ref: s.ref || '',
+        rotary: s.rotary_name || '',
+        lanes: laneInfo(s, m.type),
+        at: nr.d, dur: s.duration, dist: s.distance,
+      });
+    }
+  }
+  // Ostatni manewr to zawsze przyjazd na koniec trasy
+  const last = route.steps[route.steps.length - 1];
+  if (last) last.at = Math.max(last.at, route.total);
+  return route;
+}
+
+function buildGeom(raw, mode) {
   const lon0 = raw[0][0], lat0 = raw[0][1];
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110574;
   const toXY = (lon, lat) => [(lon - lon0) * kx, (lat - lat0) * ky];
@@ -607,28 +749,7 @@ function buildRoute(r, mode) {
   }
   if (xy.length < 2) { xy.push([xy[0][0], xy[0][1] + 1]); coords.push(raw[raw.length - 1]); cum.push(1); }
 
-  const route = { mode, coords, xy, cum, total: cum[cum.length - 1], duration: r.duration, toXY, fromXY, steps: [] };
-
-  let idx = 0;
-  for (const leg of r.legs) {
-    for (const s of leg.steps) {
-      const m = s.maneuver;
-      const [px, py] = toXY(m.location[0], m.location[1]);
-      const nr = nearest(route, px, py, idx, Math.min(xy.length - 1, idx + 4000));
-      idx = nr.i;
-      route.steps.push({
-        type: m.type, mod: m.modifier, exit: m.exit,
-        name: s.name || '', ref: s.ref || '',
-        rotary: s.rotary_name || '',
-        lanes: laneInfo(s, m.type),
-        at: nr.d, dur: s.duration, dist: s.distance,
-      });
-    }
-  }
-  // Ostatni manewr to zawsze przyjazd na koniec trasy
-  const last = route.steps[route.steps.length - 1];
-  if (last) last.at = Math.max(last.at, route.total);
-  return route;
+  return { mode, coords, xy, cum, total: cum[cum.length - 1], duration: 0, toXY, fromXY, steps: [] };
 }
 
 // Pasy ruchu z OSRM (intersections[0].lanes = pasy przed manewrem tego kroku)
@@ -715,6 +836,13 @@ const DIR = {
   'slight left': 'lekko w lewo', 'slight right': 'lekko w prawo',
   'sharp left': 'ostro w lewo', 'sharp right': 'ostro w prawo',
 };
+const VEH = {
+  tram: { n: 'Tramwaj', d: 'tramwaju', i: 'tram' },
+  bus: { n: 'Autobus', d: 'autobusu', i: 'bus' },
+  metro: { n: 'Metro', d: 'metra', i: 'metro' },
+  rail: { n: 'Pociąg', d: 'pociągu', i: 'rail' },
+  ferry: { n: 'Prom', d: 'promu', i: 'bus' },
+};
 const ORD = ['pierwszym', 'drugim', 'trzecim', 'czwartym', 'piątym', 'szóstym', 'siódmym', 'ósmym', 'dziewiątym'];
 
 function turnVerb(mod) {
@@ -735,6 +863,15 @@ function describe(s) {
   const name = s.name || s.ref || '';
   let verb, joinW = false;
   switch (s.type) {
+    case 'board':
+      return {
+        label: `Wsiądź · ${VEH[s.veh]?.n || 'Linia'} ${s.line || ''}`.trim(),
+        title: s.name || 'Przystanek',
+        say: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'} ${s.line || ''}${s.headsign ? ', kierunek ' + s.headsign : ''}`,
+        icon: VEH[s.veh]?.i || 'bus', badge: s.line || '', badgeColor: s.color,
+      };
+    case 'alight':
+      return { label: 'Wysiądź', title: s.name || 'Przystanek', say: `Wysiądź na przystanku ${s.name || ''}`, icon: 'alight', badge: s.line || '', badgeColor: s.color };
     case 'arrive':
       return { label: 'Cel podróży', title: state.dest?.name || 'Cel', say: 'Jesteś u celu', icon: 'arrive' };
     case 'depart':
@@ -840,6 +977,7 @@ function startNav(sim) {
   nav.classList.remove('arrived');
   nav.classList.toggle('map-view', settings.view === 'map');
   $('#fabs').hidden = true;
+  $('#planner').hidden = true;
   showSheet(null);
   $('#nav-sim-speed').hidden = !sim;
   $('#nav-sim-speed').textContent = '1×';
@@ -857,6 +995,7 @@ function stopNav() {
   document.body.classList.remove('navigating');
   $('#nav').hidden = true;
   $('#fabs').hidden = false;
+  $('#planner').hidden = false;
   try { speechSynthesis.cancel(); } catch {}
   try { wakeLock?.release(); } catch {}
   wakeLock = null;
@@ -864,8 +1003,8 @@ function stopNav() {
     state.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     state.map.resize();
   }
-  showSheet('#sheet-route');
-  if (state.route) fitRoute(state.route);
+  if (state.trip) { showSheet('#sheet-trip'); fitTrip(state.trip); }
+  else { showSheet('#sheet-route'); if (state.route) fitRoute(state.route); }
 }
 
 function enterMapNav() {
@@ -912,7 +1051,7 @@ function onNavFix() {
   const tol = Math.max(35, (state.here.acc || 0) * 1.2);
   if (nr.off > tol) {
     nav.offCount++;
-    if (nav.offCount >= 4 && !nav.rerouting) reroute();
+    if (nav.offCount >= 4 && !nav.rerouting && route.mode !== 'transit') reroute();
     return;
   }
   nav.offCount = 0;
@@ -956,8 +1095,14 @@ function navFrame(t) {
     // Zwolnij przed zakrętem
     const a1 = bearingAt(route, nav.d, nav.d + 12), a2 = bearingAt(route, nav.d + 12, nav.d + 30);
     const turn = Math.abs(angDiff(a1, a2));
-    const base = SIM_SPEED[route.mode] || 14;
-    const target = base * (turn > 0.9 ? 0.35 : turn > 0.45 ? 0.6 : 1);
+    let target;
+    if (route.mode === 'transit') {
+      const k = Math.max(0, route.steps.findIndex((s, i) => i > 0 && s.at > nav.d) - 1);
+      target = route.steps[k]?.speed || 1.4;
+    } else {
+      const base = SIM_SPEED[route.mode] || 14;
+      target = base * (turn > 0.9 ? 0.35 : turn > 0.45 ? 0.6 : 1);
+    }
     nav.simSpeed += (target - nav.simSpeed) * Math.min(1, dt * 1.2);
     nav.d = Math.min(route.total, nav.d + nav.simSpeed * nav.simMul * dt);
     nav.speed = nav.simSpeed * nav.simMul;
@@ -999,7 +1144,10 @@ function updateNavUi() {
     $('#nav-street').textContent = desc.title;
     $('#nav-badge').hidden = !desc.badge;
     $('#nav-badge').textContent = desc.badge || '';
-    const cur = j > 0 ? steps[j - 1].name || steps[j - 1].ref : '';
+    $('#nav-badge').style.background = desc.badgeColor || '';
+    const ps = j > 0 ? steps[j - 1] : null;
+    let cur = ps ? ps.name || ps.ref : '';
+    if (route.mode === 'transit') cur = ps && ps.type === 'board' ? `${VEH[ps.veh]?.n || ''} ${ps.line} → ${ps.headsign || ''}` : 'Pieszo';
     $('#nav-current').hidden = !cur;
     $('#nav-current').textContent = cur || '';
     const ic = $('#nav-icon');
@@ -1024,7 +1172,7 @@ function updateNavUi() {
   const prog = clamp(d / route.total, 0, 1) * 100;
   $('#nav-prog').style.width = prog + '%';
   $('#nav-prog-dot').style.left = prog + '%';
-  $('#nav-speed-v').textContent = Math.round((nav.speed || 0) * 3.6);
+  $('#nav-speed-v').textContent = Math.round((nav.sim ? nav.simSpeed : nav.speed || 0) * 3.6);
 
   // Pozostały czas wg czasów odcinków
   let rem = 0;
@@ -1032,14 +1180,23 @@ function updateNavUi() {
   for (let k = j; k < steps.length; k++) rem += steps[k].dur || 0;
   if (!isFinite(rem) || rem <= 0) rem = route.duration * (remaining / route.total);
   if (nav.sim && nav.simMul > 1) rem /= nav.simMul;
+  if (route.endTime && !nav.sim) rem = Math.max(0, (route.endTime - Date.now()) / 1000);
+  if (step.type === 'alight' && step.stopsAt) {
+    const left = step.stopsAt.filter((a) => a > d + 15).length;
+    $('#nav-street').textContent = step.name;
+    $('#nav-badge').hidden = false;
+    $('#nav-dist-v').textContent = String(Math.max(1, left));
+    $('#nav-dist-u').textContent = left === 1 ? 'przystanek' : left >= 2 && left <= 4 ? 'przystanki' : 'przystanków';
+    if (left === 1 && !nav.announced.has(j + ':last')) { nav.announced.add(j + ':last'); speak(`Następny przystanek: ${step.name}. Przygotuj się do wysiadania.`); }
+  }
   const rt = fmtDur(rem), rd = fmtDist(remaining);
   $('#nav-eta').textContent = fmtClock(new Date(Date.now() + rem * 1000));
   $('#nav-rtime').textContent = rt.v; $('#nav-rtime-u').textContent = rt.u;
   $('#nav-rdist').textContent = rd.v; $('#nav-rdist-u').textContent = rd.u;
 
   // Komunikaty głosowe
-  if (step.type !== 'arrive' || distTo > 0) {
-    const levels = VOICE_LEVELS[route.mode] || VOICE_LEVELS.car;
+  if (step.type !== 'alight' && (step.type !== 'arrive' || distTo > 0)) {
+    const levels = VOICE_LEVELS[route.mode === 'transit' ? 'foot' : route.mode] || VOICE_LEVELS.car;
     for (let li = 0; li < levels.length; li++) {
       const lv = levels[li], key = j + ':' + li;
       if (distTo <= lv && !nav.announced.has(key)) {
@@ -1047,6 +1204,7 @@ function updateNavUi() {
         const desc = describe(step);
         const isNow = li === levels.length - 1;
         if (!isNow && legLen < lv * 1.15) continue; // odcinek za krótki na zapowiedź
+        if (step.type === 'board' && !isNow) { speak(`Za ${sayDist(distTo)} przystanek ${step.name}. ${desc.say}`); break; }
         if (step.type === 'arrive') speak(isNow ? 'Jesteś u celu' : `Za ${sayDist(distTo)} cel podróży`);
         else speak(isNow ? desc.say : `Za ${sayDist(distTo)} ${desc.say.charAt(0).toLowerCase()}${desc.say.slice(1)}`);
         break;
@@ -1303,8 +1461,8 @@ function renderSwatches() {
 
 let sheetBeforeSettings = '#sheet-search';
 $('#btn-settings').addEventListener('click', () => {
-  if (!$('#sheet-settings').hidden) return;
-  sheetBeforeSettings = !$('#sheet-route').hidden ? '#sheet-route' : '#sheet-search';
+  if (!$('#sheet-settings').hidden) { showSheet(sheetBeforeSettings); return; }
+  sheetBeforeSettings = visibleSheet();
   renderSwatches();
   $('#set-voice').checked = settings.voice;
   $('#set-view').value = settings.view;
@@ -1324,8 +1482,8 @@ $('#btn-locate').addEventListener('click', () => {
 /* ---------------- Start ---------------- */
 
 applyAccent();
-setMode('car');
-renderRecents();
+updatePlanner();
+addEventListener('resize', updatePlanner);
 initMap();
 startGeo();
 

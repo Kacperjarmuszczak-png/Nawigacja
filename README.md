@@ -5,7 +5,9 @@ Minimalistyczna nawigacja w stylu Apple: aplikacja webowa (PWA), którą można 
 **Aplikacja:** https://kacperjarmuszczak-png.github.io/Nawigacja/
 
 - **Mapa:** MapLibre + OpenStreetMap (styl CARTO, ciemny/jasny zgodnie z systemem)
-- **Wyszukiwanie:** Nominatim · **Trasy:** OSRM (auto, rower, pieszo)
+- **Planer Skąd → Dokąd** z trybami: Komunikacja, Auto, Rower, Pieszo
+- **Komunikacja miejska:** Transitous (rozkłady GTFS, m.in. ZTM Warszawa) z filtrem Tramwaj / Autobus / Metro / Kolej, wyborem godziny odjazdu lub przyjazdu, listą połączeń, osią czasu z przystankami i prowadzeniem („Wsiądź do 17”, „Wysiądź za 2 przystanki”)
+- **Wyszukiwanie:** Nominatim · **Trasy drogowe:** OSRM (auto, rower, pieszo)
 - **Widok Fokus:** ciemny ekran ze świecącą trasą w perspektywie, nazwą ulicy i paskiem dystansu do manewru
 - **Widok Mapa 3D:** mapa podążająca za kierunkiem jazdy
 - Komunikaty głosowe po polsku, zmiana trasy po zjechaniu z drogi, blokada wygaszania ekranu

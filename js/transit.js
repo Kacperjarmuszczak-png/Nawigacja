@@ -1,0 +1,454 @@
+'use strict';
+
+/* =========================================================
+   Komunikacja miejska — planer połączeń (Transitous / MOTIS)
+   ========================================================= */
+
+const TRANSITOUS = 'https://api.transitous.org/api/v1/plan';
+
+const MODE_COLORS = {
+  tram: '#ff453a',
+  bus: '#0a84ff',
+  metro: '#5e5ce6',
+  rail: '#ff9f0a',
+  ferry: '#64d2ff',
+  walk: '#8e8e93',
+};
+const FILTER_MODES = { tram: 'TRAM', bus: 'BUS', metro: 'SUBWAY', rail: 'RAIL' };
+
+function modeKey(m) {
+  m = String(m || '').toUpperCase();
+  if (m === 'WALK' || m === 'BIKE' || m === 'CAR') return 'walk';
+  if (m === 'TRAM') return 'tram';
+  if (m === 'SUBWAY' || m === 'METRO') return 'metro';
+  if (m.includes('RAIL') || m === 'LONG_DISTANCE' || m === 'TRAIN') return 'rail';
+  if (m === 'FERRY') return 'ferry';
+  return 'bus';
+}
+
+function legColor(l, mk) {
+  const c = String(l.routeColor || '').replace('#', '');
+  if (/^[0-9a-f]{6}$/i.test(c) && !/^(ffffff|000000)$/i.test(c)) return '#' + c;
+  return MODE_COLORS[mk] || MODE_COLORS.bus;
+}
+
+// Zakodowana polilinia (format Google), z automatycznym wyborem precyzji
+function decodePolyline(str, precision) {
+  const f = Math.pow(10, precision);
+  const out = [];
+  let i = 0, lat = 0, lon = 0;
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let shift = 0, res = 0, b;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20 && i < str.length);
+      const v = res & 1 ? ~(res >> 1) : res >> 1;
+      if (k === 0) lat += v; else lon += v;
+    }
+    out.push([lon / f, lat / f]);
+  }
+  return out;
+}
+
+function legCoords(l) {
+  const g = l.legGeometry;
+  const from = [l.from.lon, l.from.lat];
+  if (g && typeof g.points === 'string' && g.points.length) {
+    const tries = g.precision ? [g.precision] : [7, 6, 5];
+    for (const p of tries) {
+      const c = decodePolyline(g.points, p);
+      if (c.length > 1 && Math.abs(c[0][0] - from[0]) < 0.05 && Math.abs(c[0][1] - from[1]) < 0.05) return c;
+    }
+  }
+  const pts = [from];
+  (l.intermediateStops || []).forEach((s) => pts.push([s.lon, s.lat]));
+  pts.push([l.to.lon, l.to.lat]);
+  return pts;
+}
+
+function parseItinerary(it) {
+  const legs = (it.legs || []).map((l, i, all) => {
+    const mk = modeKey(l.mode);
+    const placeName = (p, end) => {
+      const n = p && p.name;
+      if (!n || n === 'START' || n === 'END') {
+        if (end && i === all.length - 1) return state.dest ? state.dest.name : 'Cel';
+        if (!end && i === 0) return state.from ? state.from.name : 'Moja lokalizacja';
+        return 'Punkt na trasie';
+      }
+      return n;
+    };
+    const start = new Date(l.startTime || l.from.departure);
+    const end = new Date(l.endTime || l.to.arrival);
+    const sched = l.scheduledStartTime ? new Date(l.scheduledStartTime) : start;
+    return {
+      mode: mk,
+      walk: mk === 'walk',
+      from: { name: placeName(l.from, false), lat: l.from.lat, lon: l.from.lon },
+      to: { name: placeName(l.to, true), lat: l.to.lat, lon: l.to.lon },
+      start, end,
+      delay: Math.round((start - sched) / 60000),
+      realtime: !!l.realTime,
+      dur: (end - start) / 1000,
+      line: l.routeShortName || l.displayName || l.tripShortName || l.routeLongName || '',
+      headsign: l.headsign || '',
+      color: legColor(l, mk),
+      dist: l.distance || 0,
+      stops: (l.intermediateStops || []).map((s) => ({
+        name: s.name, lat: s.lat, lon: s.lon,
+        time: new Date(s.arrival || s.departure || s.scheduledArrival || start),
+      })),
+      coords: legCoords(l),
+    };
+  });
+  const start = legs.length ? legs[0].start : new Date(it.startTime);
+  const end = legs.length ? legs[legs.length - 1].end : new Date(it.endTime);
+  const ride = legs.filter((l) => !l.walk);
+  return {
+    legs, start, end,
+    dur: (end - start) / 1000,
+    transfers: Math.max(0, ride.length - 1),
+    firstRide: ride[0] || null,
+    realtime: ride.some((l) => l.realtime),
+  };
+}
+
+/* ---------------- Pobieranie ---------------- */
+
+let transitReq = 0;
+let lastItins = [];
+
+async function fetchTransit(time) {
+  const from = origin(), to = state.dest;
+  const p = new URLSearchParams({
+    fromPlace: `${from.lat},${from.lon}`,
+    toPlace: `${to.lat},${to.lon}`,
+    time: time.toISOString(),
+    arriveBy: String(!!state.arriveBy),
+  });
+  if (FILTER_MODES[state.filter]) p.set('transitModes', FILTER_MODES[state.filter]);
+  const r = await fetch(`${TRANSITOUS}?${p}`);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  const list = (data.itineraries || []).map(parseItinerary).filter((i) => i.legs.length);
+  const direct = (data.direct || []).map(parseItinerary).filter((i) => i.legs.length);
+  return { list, direct };
+}
+
+async function planTransit() {
+  const req = ++transitReq;
+  const when = state.when || new Date();
+  $('#tr-sub').textContent = `${state.arriveBy ? 'Przyjazd do' : 'Odjazd od'} ${state.when ? fmtClock(when) : 'teraz'} · ${$('#pl-filter .chip.active')?.textContent || 'Wszystko'}`;
+  $('#tr-list').innerHTML = `<div class="empty"><span class="spinner"></span>Szukam połączeń…</div>`;
+  showSheet('#sheet-transit');
+  if (origin().approx) toast('Brak GPS — start ze środka mapy');
+  try {
+    const { list, direct } = await fetchTransit(when);
+    if (req !== transitReq) return;
+    lastItins = list.length ? list : direct;
+    renderTransitList(lastItins, !list.length && direct.length);
+    if (lastItins[0]) { setTransitOnMap(lastItins[0]); fitTrip(lastItins[0]); }
+  } catch (e) {
+    if (req !== transitReq) return;
+    console.warn(e);
+    $('#tr-list').innerHTML = `<div class="empty">Nie udało się pobrać połączeń.<br><button class="btn secondary small" id="tr-retry">Spróbuj ponownie</button></div>`;
+    $('#tr-retry').addEventListener('click', planTransit);
+  }
+}
+
+async function loadLater() {
+  const last = lastItins[lastItins.length - 1];
+  if (!last) return;
+  const btn = $('#tr-more');
+  if (btn) { btn.disabled = true; btn.textContent = 'Wczytuję…'; }
+  try {
+    const t = new Date((state.arriveBy ? last.end : last.start).getTime() + 60000);
+    const { list } = await fetchTransit(t);
+    const seen = new Set(lastItins.map((i) => i.start.getTime() + '|' + i.end.getTime()));
+    list.forEach((i) => { if (!seen.has(i.start.getTime() + '|' + i.end.getTime())) lastItins.push(i); });
+    renderTransitList(lastItins, false);
+  } catch {
+    toast('Nie udało się wczytać kolejnych połączeń');
+    if (btn) { btn.disabled = false; btn.textContent = 'Pokaż późniejsze'; }
+  }
+}
+
+/* ---------------- Lista połączeń ---------------- */
+
+function vehIcon(mk) { return svgIcon(VEH[mk]?.i || (mk === 'walk' ? 'walk' : 'bus')); }
+
+function lineBadge(l, big) {
+  return `<span class="line-badge${big ? ' big' : ''}" style="--c:${l.color}">${vehIcon(l.mode)}<b>${escapeHtml(l.line || '•')}</b></span>`;
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function minsUntil(d) { return Math.round((d - Date.now()) / 60000); }
+
+function countdown(d) {
+  const m = minsUntil(d);
+  if (m <= 0) return '<b>teraz</b>';
+  if (m < 60) return `za <b>${m}</b> min`;
+  return `<b>${fmtClock(d)}</b>`;
+}
+
+function chainHtml(it) {
+  const parts = [];
+  it.legs.forEach((l) => {
+    if (l.walk) {
+      if (l.dur < 60 && it.legs.length > 1) return;
+      parts.push(`<span class="walk-seg">${svgIcon('walk')}<small>${Math.max(1, Math.round(l.dur / 60))}</small></span>`);
+    } else parts.push(lineBadge(l));
+  });
+  return parts.join('<span class="chev">›</span>');
+}
+
+function renderTransitList(list, walkOnly) {
+  const box = $('#tr-list');
+  box.innerHTML = '';
+  if (!list.length) {
+    box.innerHTML = `<div class="empty">Brak połączeń w tym czasie.<br>Zmień godzinę albo filtr.</div>`;
+    return;
+  }
+  if (walkOnly) box.insertAdjacentHTML('beforeend', `<div class="note">Najszybciej będzie pieszo.</div>`);
+  list.forEach((it, i) => {
+    const b = document.createElement('button');
+    b.className = 'tr-card' + (i === 0 ? ' best' : '');
+    const fr = it.firstRide;
+    const dep = fr ? fr.start : it.start;
+    const leave = minsUntil(it.start);
+    const delay = fr && fr.realtime ? (fr.delay > 0 ? `<span class="rt late">+${fr.delay} min</span>` : `<span class="rt">na czas</span>`) : '';
+    b.innerHTML = `
+      <div class="tr-top">
+        <span class="tr-in" data-t="${dep.getTime()}">${countdown(dep)}</span>
+        <span class="tr-times">${fmtClock(it.start)} – ${fmtClock(it.end)}</span>
+        <span class="tr-dur"><b>${Math.round(it.dur / 60)}</b> min</span>
+      </div>
+      <div class="tr-chain">${chainHtml(it)}</div>
+      <div class="tr-meta">
+        ${fr ? `<span>z: <b>${escapeHtml(fr.from.name)}</b></span>` : '<span>Pieszo</span>'}
+        <span>${it.transfers ? `${it.transfers} ${it.transfers === 1 ? 'przesiadka' : it.transfers < 5 ? 'przesiadki' : 'przesiadek'}` : 'bez przesiadek'}</span>
+        ${leave > 0 ? `<span>wyjdź za ${leave} min</span>` : ''}
+        ${delay}
+      </div>`;
+    b.addEventListener('click', () => openTrip(it));
+    b.addEventListener('mouseenter', () => setTransitOnMap(it));
+    box.appendChild(b);
+  });
+  const more = document.createElement('button');
+  more.className = 'btn secondary more';
+  more.id = 'tr-more';
+  more.textContent = 'Pokaż późniejsze';
+  more.addEventListener('click', loadLater);
+  box.appendChild(more);
+}
+
+// Odliczanie „za X min” na bieżąco
+setInterval(() => {
+  document.querySelectorAll('.tr-in[data-t]').forEach((el) => { el.innerHTML = countdown(new Date(+el.dataset.t)); });
+}, 20000);
+
+$('#tr-close').addEventListener('click', closeTrip);
+
+/* ---------------- Szczegóły połączenia ---------------- */
+
+function openTrip(it) {
+  state.trip = it;
+  $('#trip-title').textContent = `${fmtClock(it.start)} → ${fmtClock(it.end)}`;
+  $('#trip-sub').textContent = `${Math.round(it.dur / 60)} min · ${it.transfers ? it.transfers + ' przes.' : 'bez przesiadek'} · ${state.dest ? state.dest.name : ''}`;
+  $('#trip-chain').innerHTML = chainHtml(it);
+  renderTimeline(it);
+  showSheet('#sheet-trip');
+  $('#sheet-trip').scrollTop = 0;
+  setTransitOnMap(it);
+  fitTrip(it);
+}
+
+function plural(n, a, b, c) { return n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c; }
+
+function renderTimeline(it) {
+  const tl = $('#trip-timeline');
+  const rows = [];
+  const row = (cls, time, body, color) =>
+    rows.push(`<div class="tl-row ${cls}" style="--c:${color || 'var(--faint)'}"><div class="tl-time">${time || ''}</div><div class="tl-rail"><i></i></div><div class="tl-body">${body}</div></div>`);
+
+  it.legs.forEach((l, i) => {
+    const prev = it.legs[i - 1];
+    if (i === 0) row('place start', fmtClock(l.start), `<b>${escapeHtml(l.from.name)}</b>`, l.walk ? MODE_COLORS.walk : l.color);
+    if (prev) {
+      const wait = Math.round((l.start - prev.end) / 60000);
+      if (wait >= 1 && !l.walk) row('wait', '', `<span class="muted">Czekaj ${wait} min</span>`, MODE_COLORS.walk);
+    }
+    if (l.walk) {
+      const m = Math.max(1, Math.round(l.dur / 60));
+      row('walk', '', `<span class="tl-walk">${svgIcon('walk')} Idź pieszo · ${m} min${l.dist ? ' · ' + fmtDist(l.dist).s : ''}</span>`, MODE_COLORS.walk);
+      if (i < it.legs.length - 1 && !it.legs[i + 1].walk) return; // przystanek pokaże kolejny odcinek
+      row('place' + (i === it.legs.length - 1 ? ' end' : ''), fmtClock(l.end), `<b>${escapeHtml(l.to.name)}</b>`, MODE_COLORS.walk);
+      return;
+    }
+    const delay = l.realtime ? (l.delay > 0 ? ` <span class="rt late">+${l.delay}</span>` : ' <span class="rt">●</span>') : '';
+    row('stop board', fmtClock(l.start) + delay, `
+      <b>${escapeHtml(l.from.name)}</b>
+      <div class="tl-line">${lineBadge(l, true)}<span>→ ${escapeHtml(l.headsign || l.to.name)}</span></div>`, l.color);
+    const n = l.stops.length + 1;
+    const id = 'st' + i;
+    row('ride', '', `
+      <button class="tl-toggle" data-for="${id}">${n} ${plural(n, 'przystanek', 'przystanki', 'przystanków')} · ${Math.round(l.dur / 60)} min <span class="chev">›</span></button>
+      <div class="tl-stops" id="${id}" hidden>${l.stops.map((s) => `<div><span>${fmtClock(s.time)}</span>${escapeHtml(s.name)}</div>`).join('')}</div>`, l.color);
+    const last = i === it.legs.length - 1;
+    row('stop alight' + (last ? ' end' : ''), fmtClock(l.end), `<b>${escapeHtml(l.to.name)}</b><div class="muted small">Wysiądź</div>`, l.color);
+  });
+
+  tl.innerHTML = rows.join('');
+  tl.querySelectorAll('.tl-toggle').forEach((b) => b.addEventListener('click', () => {
+    const box = $('#' + b.dataset.for);
+    box.hidden = !box.hidden;
+    b.classList.toggle('open', !box.hidden);
+  }));
+}
+
+$('#trip-back').addEventListener('click', () => {
+  state.trip = null;
+  showSheet('#sheet-transit');
+  if (lastItins[0]) setTransitOnMap(lastItins[0]);
+});
+$('#trip-go').addEventListener('click', () => startTransitNav(false));
+$('#trip-sim').addEventListener('click', () => startTransitNav(true));
+
+/* ---------------- Mapa ---------------- */
+
+function addTransitLayers() {
+  const map = state.map;
+  if (!map || map.getSource('transit')) return;
+  map.addSource('transit', { type: 'geojson', data: emptyFC() });
+  map.addLayer({
+    id: 'tr-casing', type: 'line', source: 'transit', filter: ['==', ['get', 'walk'], false],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#0b0f1a', 'line-width': 10, 'line-opacity': 0.85 },
+  });
+  map.addLayer({
+    id: 'tr-glow', type: 'line', source: 'transit', filter: ['==', ['get', 'walk'], false],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 16, 'line-blur': 10, 'line-opacity': 0.45 },
+  });
+  map.addLayer({
+    id: 'tr-line', type: 'line', source: 'transit', filter: ['==', ['get', 'walk'], false],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': ['get', 'color'], 'line-width': 6 },
+  });
+  map.addLayer({
+    id: 'tr-walk', type: 'line', source: 'transit', filter: ['==', ['get', 'walk'], true],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#c7c7d1', 'line-width': 3.5, 'line-dasharray': [0.2, 2] },
+  });
+  map.addLayer({
+    id: 'tr-stops', type: 'circle', source: 'transit', filter: ['==', ['geometry-type'], 'Point'],
+    paint: {
+      'circle-radius': 6, 'circle-color': '#ffffff',
+      'circle-stroke-width': 3, 'circle-stroke-color': ['get', 'color'],
+    },
+  });
+  if (state.trip) setTransitOnMap(state.trip);
+}
+
+function setTransitOnMap(it) {
+  if (!state.mapReady || !state.map.getSource('transit')) return;
+  if (!it) { state.map.getSource('transit').setData(emptyFC()); return; }
+  const features = [];
+  it.legs.forEach((l) => {
+    features.push({ type: 'Feature', properties: { walk: l.walk, color: l.color }, geometry: { type: 'LineString', coordinates: l.coords } });
+    if (!l.walk) {
+      for (const p of [l.from, l.to]) features.push({ type: 'Feature', properties: { walk: false, color: l.color }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
+    }
+  });
+  state.map.getSource('transit').setData({ type: 'FeatureCollection', features });
+}
+
+function topPad() {
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--planner-b'));
+  return (isFinite(v) ? v : 60) + 24;
+}
+
+function sheetH() {
+  const v = visibleSheet();
+  const h = v ? $(v).offsetHeight : 0;
+  return h || innerHeight * 0.5;
+}
+
+function fitTrip(it) {
+  if (!state.map) return;
+  const b = new maplibregl.LngLatBounds();
+  it.legs.forEach((l) => l.coords.forEach((c) => b.extend(c)));
+  const wide = innerWidth >= 700;
+  state.map.fitBounds(b, {
+    padding: { top: topPad(), bottom: wide ? 60 : sheetH() + 30, left: wide ? 440 : 40, right: 60 },
+    duration: 900, pitch: 0, bearing: 0, maxZoom: 16,
+  });
+}
+
+/* ---------------- Prowadzenie po połączeniu ---------------- */
+
+function buildTransitRoute(it) {
+  const coords = [];
+  it.legs.forEach((l) => l.coords.forEach((c) => coords.push(c)));
+  const route = buildGeom(coords, 'transit');
+  route.duration = it.dur;
+  route.endTime = it.end.getTime();
+
+  // Granice odcinków na wspólnej linii
+  let idx = 0;
+  const proj = (p) => {
+    const [x, y] = route.toXY(p.lon, p.lat);
+    const nr = nearest(route, x, y, idx, Math.min(route.xy.length - 1, idx + 6000));
+    idx = nr.i;
+    return nr.d;
+  };
+  const bounds = it.legs.map((l) => {
+    const a = proj(l.from);
+    const stops = l.walk ? [] : l.stops.map(proj);
+    const b = proj(l.to);
+    return { a, b, stops };
+  });
+
+  const steps = [{ type: 'depart', at: 0, name: '', dur: 0 }];
+  it.legs.forEach((l, i) => {
+    if (l.walk) return;
+    const g = bounds[i];
+    steps.push({
+      type: 'board', at: g.a, name: l.from.name, line: l.line, headsign: l.headsign,
+      veh: l.mode, color: l.color, dur: l.dur, speed: Math.max(2, (g.b - g.a) / Math.max(30, l.dur)),
+    });
+    steps.push({
+      type: 'alight', at: g.b, name: l.to.name, line: l.line, veh: l.mode, color: l.color,
+      stopsAt: g.stops.concat(g.b), dur: 0,
+    });
+  });
+  steps.push({ type: 'arrive', at: route.total, name: '', dur: 0 });
+
+  // Czas i prędkość odcinków pieszych (depart → board, alight → board/arrive)
+  for (let k = 0; k < steps.length - 1; k++) {
+    const st = steps[k];
+    if (st.type === 'board') continue;
+    const segA = st.at, segB = steps[k + 1].at;
+    let walkDur = 0, walkLen = 0;
+    it.legs.forEach((l, i) => {
+      if (!l.walk) return;
+      if (bounds[i].a >= segA - 1 && bounds[i].b <= segB + 1) { walkDur += l.dur; walkLen += bounds[i].b - bounds[i].a; }
+    });
+    st.dur = walkDur;
+    st.speed = walkDur > 0 ? clamp(walkLen / walkDur, 0.8, 2.2) : 1.4;
+    if (segB - segA < 1) st.speed = 1.4;
+  }
+  route.steps = steps;
+  return route;
+}
+
+function startTransitNav(sim) {
+  const it = state.trip;
+  if (!it) return;
+  state.route = buildTransitRoute(it);
+  setRouteOnMap(null);
+  setTransitOnMap(it);
+  startNav(sim);
+}

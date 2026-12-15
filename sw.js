@@ -1,6 +1,6 @@
-const CACHE = 'nawigacja-v5';
+const CACHE = 'nawigacja-v6';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/app.js',
+  './', 'index.html', 'css/style.css', 'js/app.js', 'js/transit.js',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
