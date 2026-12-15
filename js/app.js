@@ -195,13 +195,15 @@ function applyAccent() {
 /* ---------------- Mapa ---------------- */
 
 
-function initMap() {
+async function initMap() {
   if (!window.maplibregl) { console.warn('MapLibre niedostępne'); return; }
+  let style = STYLES.dark;
+  try { style = await loadNightStyle(); } catch (e) { console.warn('Styl nocny niedostępny, używam zapasowego', e); }
   let map;
   try {
     map = new maplibregl.Map({
       container: 'map',
-      style: STYLES.dark,
+      style,
       center: [DEFAULT_CENTER.lon, DEFAULT_CENTER.lat],
       zoom: 12,
       attributionControl: { compact: true },
@@ -212,6 +214,9 @@ function initMap() {
     return;
   }
   state.map = map;
+  if (typeof attachPoiIcons === 'function') attachPoiIcons(map);
+  if (state.here) { map.jumpTo({ center: [state.here.lon, state.here.lat], zoom: 15 }); updateMeMarker(); }
+  map.on('pitchend', () => $('#btn-3d').classList.toggle('active', map.getPitch() > 10));
   map.on('style.load', () => {
     state.mapReady = true;
     addRouteLayers();
@@ -255,8 +260,10 @@ function addRouteLayers() {
 function decorateStyle() {
   const map = state.map;
   try {
-    const layers = map.getStyle().layers || [];
-    for (const l of layers) {
+    const st = map.getStyle();
+    const layers = st.layers || [];
+    const own = st.metadata && st.metadata.nawigacja;
+    if (!own) for (const l of layers) {
       if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#121827');
       if (l['source-layer'] === 'water' && l.type === 'fill') map.setPaintProperty(l.id, 'fill-color', '#0b1220');
     }
@@ -266,7 +273,9 @@ function decorateStyle() {
       map.addLayer({
         id: 'buildings-3d', type: 'fill-extrusion', source: bl.source, 'source-layer': 'building', minzoom: 14,
         paint: {
-          'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 12], 0, '#1f2638', 60, '#2c3550'],
+          'fill-extrusion-color': own
+            ? ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 12], 0, '#4a4468', 80, '#5d5688']
+            : ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 12], 0, '#1f2638', 60, '#2c3550'],
           'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['coalesce', ['get', 'render_height'], ['get', 'height'], 12]],
           'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
           'fill-extrusion-opacity': 0.92,
@@ -276,7 +285,7 @@ function decorateStyle() {
   } catch (e) { console.warn('styl', e); }
   try {
     map.setSky?.({
-      'sky-color': '#0a1022', 'horizon-color': '#2a3552', 'fog-color': '#161d2e',
+      'sky-color': '#0a1022', 'horizon-color': '#3a4258', 'fog-color': '#2c3242',
       'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.35,
     });
   } catch {}
@@ -388,6 +397,8 @@ function startGeo() {
         acc: p.coords.accuracy, heading: p.coords.heading, speed: p.coords.speed,
       };
       updateMeMarker();
+      updateWeather();
+      if (first && !$('#sheet-home').hidden) renderHome();
       if (first && state.map && !state.route) {
         state.map.flyTo({ center: [state.here.lon, state.here.lat], zoom: 15, duration: 1200 });
         setFollow(true);
@@ -503,7 +514,7 @@ function openPicker(which) {
   sheetBeforePicker = visibleSheet();
   searchInput.value = '';
   $('#search-clear').hidden = true;
-  searchInput.placeholder = which === 'from' ? 'Skąd?' : 'Dokąd?';
+  searchInput.placeholder = which === 'from' ? 'Skąd?' : which === 'to' ? 'Szukaj miejsc i adresów' : which === 'fav:home' ? 'Adres domu' : which === 'fav:work' ? 'Adres pracy' : 'Dodaj ulubione miejsce';
   renderRecents();
   showSheet('#sheet-search');
   document.body.classList.add('picking');
@@ -516,6 +527,11 @@ function closePicker() {
 }
 function choosePlace(p) {
   document.body.classList.remove('picking');
+  if (state.pick.startsWith('fav:')) {
+    if (p) saveFav(state.pick.slice(4), p);
+    showSheet(null);
+    return;
+  }
   if (p) addRecent(p);
   if (state.pick === 'from') state.from = p;
   else state.dest = p;
@@ -540,12 +556,160 @@ $('#search-cancel').addEventListener('click', closePicker);
 
 /* ---------------- Arkusze ---------------- */
 
-const SHEETS = ['#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip'];
+const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip'];
 function showSheet(id) {
+  if (!id && !state.nav) id = '#sheet-home';
   SHEETS.forEach((s) => { $(s).hidden = s !== id; });
   document.body.classList.toggle('has-sheet', !!id && id !== '#sheet-search');
+  if (id === '#sheet-home') renderHome();
+  requestAnimationFrame(updateSheetVar);
+}
+function updateSheetVar() {
+  const v = visibleSheet();
+  const h = v && v !== '#sheet-search' ? $(v).getBoundingClientRect().height : 0;
+  document.documentElement.style.setProperty('--sheet-h', h + 'px');
+}
+if ('ResizeObserver' in window) {
+  const ro = new ResizeObserver(updateSheetVar);
+  SHEETS.forEach((s) => ro.observe($(s)));
 }
 function visibleSheet() { return SHEETS.find((s) => !$(s).hidden) || null; }
+
+/* ---------------- Panel startowy ---------------- */
+
+const FAV_ICONS = {
+  home: '<path d="M4 11.2 12 4.5l8 6.7V20h-5.6v-5.2H9.6V20H4z" class="fill"/>',
+  work: '<rect x="3.5" y="7.5" width="17" height="12" rx="2.6" class="fill"/><path d="M9 7.5V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.5"/>',
+  extra: '<path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z" class="fill"/>',
+  add: '<path d="M12 5v14M5 12h14"/>',
+};
+function getFavs() { return Object.assign({ home: null, work: null, extra: [] }, store.get('favs', {})); }
+function saveFav(key, p) {
+  const f = getFavs();
+  const v = { name: p.name, sub: p.sub, lat: p.lat, lon: p.lon };
+  if (key === 'home' || key === 'work') f[key] = v;
+  else if (key === 'new') f.extra = [...f.extra, v].slice(-6);
+  else if (key.startsWith('x')) f.extra[+key.slice(1)] = v;
+  store.set('favs', f);
+  toast('Zapisano w ulubionych', 1500);
+}
+const etaCache = new Map();
+async function favEta(p, el) {
+  if (!state.here) return;
+  const key = `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
+  if (etaCache.has(key)) { el.textContent = etaCache.get(key); return; }
+  try {
+    const url = `${ROUTERS.car}${state.here.lon},${state.here.lat};${p.lon},${p.lat}?overview=false`;
+    const d = await (await fetch(url)).json();
+    const sec = d.routes && d.routes[0] ? d.routes[0].duration : null;
+    if (sec == null) return;
+    const m = Math.max(1, Math.round(sec / 60));
+    const txt = m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+    etaCache.set(key, txt);
+    el.textContent = txt;
+  } catch {}
+}
+
+function favButton(cls, label, sub, icon, onTap, onHold) {
+  const b = document.createElement('button');
+  b.className = 'fav ' + cls;
+  b.innerHTML = `<span class="fav-c"><svg viewBox="0 0 24 24">${icon}</svg></span><span class="fav-n"></span><span class="fav-s"></span>`;
+  b.querySelector('.fav-n').textContent = label;
+  b.querySelector('.fav-s').textContent = sub;
+  let t = null, held = false;
+  const start = () => { held = false; t = setTimeout(() => { held = true; navigator.vibrate?.(10); onHold && onHold(); }, 600); };
+  const end = () => clearTimeout(t);
+  b.addEventListener('touchstart', start, { passive: true });
+  b.addEventListener('touchend', end);
+  b.addEventListener('touchmove', end, { passive: true });
+  b.addEventListener('contextmenu', (e) => { e.preventDefault(); onHold && onHold(); held = true; });
+  b.addEventListener('click', () => { if (!held) onTap(); held = false; });
+  return b;
+}
+
+function renderHome() {
+  const f = getFavs();
+  const box = $('#favs');
+  box.innerHTML = '';
+  const add = (key, cls, label, icon, p) => {
+    const b = favButton(cls, label, p ? '…' : 'Dodaj', icon,
+      () => (p ? selectDest(p, false) : openPicker('fav:' + key)),
+      () => openPicker('fav:' + key));
+    box.appendChild(b);
+    if (p) favEta(p, b.querySelector('.fav-s'));
+  };
+  add('home', 'home', 'Dom', FAV_ICONS.home, f.home);
+  add('work', 'work', 'Praca', FAV_ICONS.work, f.work);
+  f.extra.forEach((p, i) => p && add('x' + i, 'extra', p.name, FAV_ICONS.extra, p));
+  box.appendChild(favButton('add', 'Dodaj', '', FAV_ICONS.add, () => openPicker('fav:new')));
+
+  const rec = getRecents();
+  const list = $('#home-recents');
+  list.innerHTML = '';
+  $('#home-recents-wrap').hidden = !rec.length;
+  const n = $('#sheet-home').classList.contains('expanded') ? 8 : 3;
+  rec.slice(0, n).forEach((p) => {
+    const b = document.createElement('button');
+    b.className = 'row-item';
+    const d = state.here ? fmtDist(haversine(state.here, p)).s : '';
+    b.innerHTML = `<span class="ri-icon">${uiIcon('clock')}</span><span class="ri-t"><b></b><small></small></span><span class="ri-d">${d}</span>`;
+    b.querySelector('b').textContent = p.name;
+    b.querySelector('small').textContent = p.sub || '';
+    b.addEventListener('click', () => selectDest(p, true));
+    list.appendChild(b);
+  });
+}
+
+$('#home-search').addEventListener('click', () => openPicker('to'));
+(() => {
+  const sh = $('#sheet-home');
+  let y0 = null;
+  const area = [$('#home-grab'), sh.querySelector('.home-search')];
+  area.forEach((el) => {
+    el.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      if (y0 == null) return;
+      const dy = e.changedTouches[0].clientY - y0; y0 = null;
+      if (dy > 30) { if (sh.classList.contains('expanded')) sh.classList.remove('expanded'); else sh.classList.add('collapsed'); renderHome(); }
+      else if (dy < -30) { if (sh.classList.contains('collapsed')) sh.classList.remove('collapsed'); else sh.classList.add('expanded'); renderHome(); }
+    });
+  });
+  $('#home-grab').addEventListener('click', () => { sh.classList.toggle('collapsed'); sh.classList.remove('expanded'); });
+})();
+
+// Pogoda (Open-Meteo)
+function weatherEmoji(code, day) {
+  if (code === 0) return day ? '☀️' : '🌙';
+  if (code <= 2) return day ? '🌤️' : '☁️';
+  if (code === 3) return '☁️';
+  if (code === 45 || code === 48) return '🌫️';
+  if (code >= 51 && code <= 57) return '🌦️';
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '🌨️';
+  if (code >= 95) return '⛈️';
+  return '🌡️';
+}
+let weatherAt = 0;
+async function updateWeather() {
+  if (!state.here || Date.now() - weatherAt < 15 * 60000) return;
+  weatherAt = Date.now();
+  try {
+    const p = new URLSearchParams({ latitude: state.here.lat.toFixed(3), longitude: state.here.lon.toFixed(3), current: 'temperature_2m,weather_code,is_day', timezone: 'auto' });
+    const d = await (await fetch('https://api.open-meteo.com/v1/forecast?' + p)).json();
+    const c = d.current;
+    if (!c) return;
+    $('#weather-i').textContent = weatherEmoji(c.weather_code, c.is_day);
+    $('#weather-t').textContent = `${Math.round(c.temperature_2m)}°`;
+    $('#weather').hidden = false;
+  } catch { weatherAt = 0; }
+}
+
+$('#btn-3d').addEventListener('click', () => {
+  const m = state.map; if (!m) return;
+  const on = m.getPitch() < 10;
+  m.easeTo({ pitch: on ? 60 : 0, zoom: on ? Math.max(m.getZoom(), 16) : m.getZoom(), duration: 700 });
+  $('#btn-3d').classList.toggle('active', on);
+});
 
 /* ---------------- Planer ---------------- */
 
@@ -562,6 +726,7 @@ function updatePlanner() {
   $('#pl-time-v').textContent = !w ? 'Teraz'
     : `${state.arriveBy ? 'Przyjazd' : 'Odjazd'} ${w.toDateString() === new Date().toDateString() ? '' : w.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' '}${fmtClock(w)}`;
   $('#pl-time').classList.toggle('active', !!w);
+  document.body.classList.toggle('planning', !!state.dest);
   requestAnimationFrame(() => {
     const h = $('#planner').getBoundingClientRect().bottom;
     document.documentElement.style.setProperty('--planner-b', h + 'px');
@@ -1462,7 +1627,7 @@ function renderSwatches() {
 let sheetBeforeSettings = '#sheet-search';
 $('#btn-settings').addEventListener('click', () => {
   if (!$('#sheet-settings').hidden) { showSheet(sheetBeforeSettings); return; }
-  sheetBeforeSettings = visibleSheet();
+  sheetBeforeSettings = visibleSheet() === '#sheet-settings' ? null : visibleSheet();
   renderSwatches();
   $('#set-voice').checked = settings.voice;
   $('#set-view').value = settings.view;
@@ -1484,6 +1649,7 @@ $('#btn-locate').addEventListener('click', () => {
 applyAccent();
 updatePlanner();
 addEventListener('resize', updatePlanner);
+showSheet(null);
 initMap();
 startGeo();
 
