@@ -1536,7 +1536,6 @@ function routeAhead(route, d) {
 
 /* ---------- Pasy ruchu na mapie przed skrzyżowaniem ---------- */
 
-const LM_STOP = 8;       // linia zatrzymania przed środkiem skrzyżowania (m)
 const LM_BEFORE = 260;   // długość odcinka z pasami przed manewrem (m)
 const LM_RAMP = 80;      // na jakiej długości samochód zjeżdża na właściwy pas
 let laneImgs = false;
@@ -1641,17 +1640,18 @@ function roadAt(route, s) {
   return { k, oneway: ow === 1 || ow === -1 || ow === '1' || ow === '-1', color: (NAV_PAINT['road-' + k] || [])[1] || '#2d2d33' };
 }
 
-function laneGeometry(route, j, road) {
+function laneGeometry(route, j, road, ti) {
   const st = route.steps[j], n = st.lanes.length;
   const prevAt = j > 0 ? route.steps[j - 1].at : 0;
-  const stop = st.at - LM_STOP;
+  // Kolejność jak na prawdziwym wlocie: pasy -> linia zatrzymania -> przejście -> jezdnia poprzeczna
+  const zEnd = st.at - ti.crossHalf - 1, zStart = zEnd - 4, stop = zStart - 1.5;
   const s0 = Math.max(prevAt + 5, st.at - LM_BEFORE);
   if (stop - s0 < 40) return null;
   const R = road && ROAD_M[road.k];
   const twoWay = !!(R && !road.oneway);
   // Szerokość pasa z prawdziwej szerokości jezdni (jak się nie mieści – jezdnia się poszerza, jak przed skrzyżowaniami)
   const W = R ? clamp((twoWay ? R.tw / 2 : R.ow) / n, 2.8, 3.5) : 3.2;
-  const base = twoWay ? 0.15 : -(n * W) / 2; // dwukierunkowa: nasze pasy na prawej połowie
+  const base = twoWay ? 0.35 : -(n * W) / 2; // dwukierunkowa: nasze pasy na prawej połowie, za osią
   const x = (i) => base + i * W;
   const feats = [];
   const F = (k, geometry, extra) => feats.push({ type: 'Feature', properties: { k, ...extra }, geometry });
@@ -1668,11 +1668,19 @@ function laneGeometry(route, j, road) {
   // Linie między pasami: przerywane, ostatnie 25 m przed skrzyżowaniem ciągłe
   const solidFrom = Math.max(s0, stop - 25);
   for (let i = 1; i < n; i++) { line('div', x(i), s0, solidFrom); line('solid', x(i), solidFrom, stop); }
-  if (twoWay) line('solid', 0); // oś jezdni
+  // Środek skrzyżowania bez linii (na prawdziwych skrzyżowaniach ich nie ma)
+  const ourHalf = R ? (twoWay ? R.tw : R.ow) / 2 + 0.3 : x(n) + 0.3;
+  {
+    const h = bearingAt(route, st.at - 15, st.at - 2), c = pointAt(route, st.at);
+    const ux = Math.sin(h), uy = Math.cos(h), rx = Math.cos(h), ry = -Math.sin(h);
+    const pt = (a, o) => route.fromXY(c.x + ux * a + rx * o, c.y + uy * a + ry * o);
+    const a0 = -ti.crossHalf - 0.5, a1 = ti.crossHalf + 0.5;
+    F('band', { type: 'Polygon', coordinates: [[pt(a0, -ourHalf), pt(a1, -ourHalf), pt(a1, ourHalf), pt(a0, ourHalf), pt(a0, -ourHalf)]] }, { c: road ? road.color : '#2d2d33' });
+  }
   // Linia zatrzymania i przejście dla pieszych
   F('stop', { type: 'LineString', coordinates: [lateral(route, stop, x(0)), lateral(route, stop, x(n))] });
   const zl = twoWay ? -R.tw / 2 : x(0), zr = x(n);
-  for (let o = zl + 0.3; o + 0.5 <= zr; o += 1) poly('zebra', o, o + 0.5, stop + 1, stop + 5);
+  for (let o = zl + 0.3; o + 0.5 <= zr; o += 1) poly('zebra', o, o + 0.5, zStart, zEnd);
 
   // Strzałki namalowane na jezdni (dwa rzędy)
   const arrows = [];
@@ -1692,6 +1700,23 @@ function laneGeometry(route, j, road) {
   const pick = allOk && !twoWay ? null : side(v);
   const target = pick == null ? 0 : x(pick) + W / 2;
   return { j, s0, s1: stop, at: st.at, target, lanes: { type: 'FeatureCollection', features: feats }, arrows: { type: 'FeatureCollection', features: arrows } };
+}
+
+// Ulica, w którą skręcamy: jej szerokość (gdzie stanąć) i prawa połowa (gdzie wjechać)
+function turnInfo(route, j, nav) {
+  nav.turns = nav.turns || {};
+  if (nav.turns[j]) return nav.turns[j];
+  const st = route.steps[j];
+  const cross = roadAt(route, Math.min(route.total, st.at + 25));
+  nav.turnTries = nav.turnKey === j ? (nav.turnTries || 0) + 1 : 1;
+  nav.turnKey = j;
+  if (cross === undefined && nav.turnTries < 10) return null;
+  const R = cross && ROAD_M[cross.k];
+  const t = {
+    crossHalf: R ? (cross.oneway ? R.ow : R.tw) / 2 + 0.5 : 5,
+    off2: R && !cross.oneway ? R.tw / 4 : 0,
+  };
+  return (nav.turns[j] = t);
 }
 
 // Boczne przesunięcie samochodu/trasy w strefie pasów
@@ -1720,8 +1745,9 @@ function currentLaneGeo(route, nav) {
       nav.roadTries = nav.roadKey === key ? (nav.roadTries || 0) + 1 : 1;
       nav.roadKey = key;
       const road = roadAt(route, Math.max(d + 15, st.at - 45));
-      if (road === undefined && nav.roadTries < 8) return null;
-      nav.laneGeo = laneGeometry(route, j, road || null) || { j, none: true };
+      const ti = turnInfo(route, j, nav);
+      if ((road === undefined || !ti) && nav.roadTries < 10) return null;
+      nav.laneGeo = laneGeometry(route, j, road || null, ti || { crossHalf: 5, off2: 0 }) || { j, none: true };
       nav.laneGeo.route = route;
       if (nav.laneGeo.none) clearLaneMap();
       else { map.getSource('lanes').setData(nav.laneGeo.lanes); map.getSource('lane-arrows').setData(nav.laneGeo.arrows); }
@@ -1740,28 +1766,73 @@ function updateLaneMap(route, nav) {
   if (route.mode === 'car' && performance.now() - (nav.roadT || 0) > 500) {
     nav.roadT = performance.now();
     const r = roadAt(route, d + 4);
-    if (r !== undefined) nav.driveTarget = r && !r.oneway ? ROAD_M[r.k].tw / 4 : 0;
+    if (r !== undefined) {
+      nav.driveTarget = r && !r.oneway ? ROAD_M[r.k].tw / 4 : 0;
+      nav.curHalf = r ? (r.oneway ? ROAD_M[r.k].ow : ROAD_M[r.k].tw) / 2 : 4;
+    }
   }
   if (route.mode !== 'car') nav.driveTarget = 0;
   nav.driveOff = (nav.driveOff || 0) + ((nav.driveTarget || 0) - (nav.driveOff || 0)) * 0.35;
-  const j = route.steps.findIndex((st, k) => k > 0 && st.at > d + 2);
-  const turnAt = j > 0 ? route.steps[j].at : route.total;
   const base = nav.driveOff;
-  const stopAt = lg ? lg.s1 : turnAt - 12;
+
+  const j = route.steps.findIndex((st, k) => k > 0 && st.at > d + 2);
+  const st = j > 0 ? route.steps[j] : null;
+  const turnAt = st ? st.at : route.total;
+  const h1 = bearingAt(route, turnAt - 15, turnAt - 2), h2 = bearingAt(route, turnAt + 2, turnAt + 15);
+  const turning = !!st && st.type !== 'arrive' && Math.abs(angDiff(h1, h2)) > 0.45 && route.mode === 'car';
+  const T = (turning && turnInfo(route, j, nav)) || { crossHalf: 5, off2: 0 };
+  const stopAt = lg ? lg.s1 : turnAt - T.crossHalf - 2;
+  const exitS = Math.min(route.total, turnAt + (nav.curHalf || 4) + 1);
+  const nextAt = route.steps[j + 1] ? route.steps[j + 1].at : route.total;
+
+  const offIn = (s) => {
+    if (!lg) return base;
+    const t = clamp((s - lg.s0) / LM_RAMP, 0, 1);
+    return base + (lg.target - base) * t * t * (3 - 2 * t);
+  };
+  const offOut = (s) => T.off2 * clamp((nextAt - 25 - s) / 20, 0, 1);
   const offAt = (s) => {
-    let o = base;
-    if (lg) { const t = clamp((s - lg.s0) / LM_RAMP, 0, 1); o = base + (lg.target - base) * t * t * (3 - 2 * t); }
-    return s <= stopAt ? o : o * clamp((turnAt - s) / Math.max(1, turnAt - stopAt), 0, 1);
+    if (s <= stopAt) return offIn(s);
+    if (!turning) return offIn(stopAt) * clamp((turnAt - s) / Math.max(1, turnAt - stopAt), 0, 1);
+    if (s >= exitS) return offOut(s);
+    const t = (s - stopAt) / Math.max(1, exitS - stopAt);
+    return offIn(stopAt) + (offOut(exitS) - offIn(stopAt)) * t;
   };
   nav.offAt = offAt;
+
   let coords;
-  if ((Math.abs(base) > 0.3 || lg) && d < turnAt - 1) {
-    // Jedna ciągła wstęga: od samochodu, właściwym pasem, przez skrzyżowanie w nową ulicę
-    const end = Math.min(turnAt, d + 600);
-    coords = offsetLine(route, d, end, offAt, 3);
-    const after = Math.min(route.total, end >= turnAt ? turnAt + 8 : end + 1), pa = pointAt(route, after);
+  if (!turning && Math.abs(base) < 0.3 && !lg) coords = routeAhead(route, d);
+  else if (!turning) {
+    coords = offsetLine(route, d, Math.min(turnAt, d + 600), offAt, 3);
+    const after = Math.min(route.total, turnAt + 1), pa = pointAt(route, after);
     coords.push(route.fromXY(pa.x, pa.y), ...route.coords.slice(segIndex(route, after) + 1));
-  } else coords = routeAhead(route, d);
+  } else {
+    // dojazd właściwym pasem do linii zatrzymania
+    coords = d < stopAt ? offsetLine(route, d, stopAt, offAt, 3) : [];
+    // łuk skrętu: z pasu prosto na prawą połowę nowej ulicy
+    const sA = Math.max(d, stopAt);
+    const pA = pointAt(route, sA), oA = offAt(sA);
+    const A = [pA.x + Math.cos(h1) * oA, pA.y - Math.sin(h1) * oA];
+    const pB = pointAt(route, exitS), oB = offOut(exitS);
+    const B = [pB.x + Math.cos(h2) * oB, pB.y - Math.sin(h2) * oB];
+    const u1 = [Math.sin(h1), Math.cos(h1)], u2 = [Math.sin(h2), Math.cos(h2)];
+    const cr = u1[0] * u2[1] - u1[1] * u2[0];
+    let Cp = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+    if (Math.abs(cr) > 0.1) {
+      const t = ((B[0] - A[0]) * u2[1] - (B[1] - A[1]) * u2[0]) / cr;
+      const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      if (t > 0 && t < L * 1.5) Cp = [A[0] + u1[0] * t, A[1] + u1[1] * t];
+    }
+    for (let i = coords.length ? 1 : 0; i <= 12; i++) {
+      const t = i / 12, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
+      coords.push(route.fromXY(a * A[0] + b * Cp[0] + c * B[0], a * A[1] + b * Cp[1] + c * B[1]));
+    }
+    // dalej prawą połową nowej ulicy, potem oś trasy
+    const outEnd = Math.min(route.total, nextAt - 5, exitS + 300);
+    if (outEnd > exitS + 3) coords.push(...offsetLine(route, exitS + 3, outEnd, offOut, 4).slice(1));
+    const after = Math.min(route.total, Math.max(outEnd, exitS) + 1), pa = pointAt(route, after);
+    coords.push(route.fromXY(pa.x, pa.y), ...route.coords.slice(segIndex(route, after) + 1));
+  }
   map.getSource('route').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
 }
 
