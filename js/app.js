@@ -209,6 +209,12 @@ function initMap() {
   map.on('error', (e) => console.warn('map:', e && e.error ? e.error.message : e));
   map.on('dragstart', () => setFollow(false));
   setupLongPress(map);
+  // iOS ustala ostateczny rozmiar ekranu chwilę po starcie aplikacji z ekranu głównego
+  const fit = () => map.resize();
+  [100, 400, 1200].forEach((t) => setTimeout(fit, t));
+  addEventListener('orientationchange', () => setTimeout(fit, 300));
+  addEventListener('pageshow', fit);
+  window.visualViewport?.addEventListener('resize', fit);
 }
 
 function addRouteLayers() {
