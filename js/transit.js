@@ -56,7 +56,13 @@ function legCoords(l) {
     const tries = g.precision ? [g.precision] : [7, 6, 5];
     for (const p of tries) {
       const c = decodePolyline(g.points, p);
-      if (c.length > 1 && Math.abs(c[0][0] - from[0]) < 0.05 && Math.abs(c[0][1] - from[1]) < 0.05) return c;
+      const last = c[c.length - 1], to = [l.to.lon, l.to.lat];
+      const near = (a, b) => Math.abs(a[0] - b[0]) < 0.05 && Math.abs(a[1] - b[1]) < 0.05;
+      // cały kształt musi mieścić się w rozsądnym obszarze między początkiem a końcem odcinka
+      const pad = 1.5, minX = Math.min(from[0], to[0]) - pad, maxX = Math.max(from[0], to[0]) + pad;
+      const minY = Math.min(from[1], to[1]) - pad, maxY = Math.max(from[1], to[1]) + pad;
+      const sane = c.every((q) => q[0] > minX && q[0] < maxX && q[1] > minY && q[1] < maxY);
+      if (c.length > 1 && near(c[0], from) && near(last, to) && sane) return c;
     }
   }
   const pts = [from];
@@ -145,6 +151,13 @@ function snapToStation(it, dest, from) {
   const legs = it.legs.slice(0, k + 1);
   return finishItin(legs, { station: legs[k].to.name });
 }
+// Miasto zamiast adresu (także dla miejsc zapisanych wcześniej w ostatnich/ulubionych)
+function isSettlement(p) {
+  if (!p) return false;
+  if (p.settle) return true;
+  const sub = String(p.sub || '').trim(), name = String(p.name || '').trim();
+  return !/\d/.test(name) && (!sub || sub === name || /^(powiat|województwo|gmina|voivodeship|county)/i.test(sub) || /(powiat|województwo)/i.test(sub) && !/\d/.test(sub));
+}
 function dedupeItins(list) {
   const best = new Map();
   for (const it of list) {
@@ -227,7 +240,7 @@ async function fetchTransit(time) {
   const data = await r.json();
   let list = (data.itineraries || []).map(parseItinerary).filter((i) => i.legs.length);
   const direct = (data.direct || []).map(parseItinerary).filter((i) => i.legs.length);
-  if (to.settle) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
+  if (isSettlement(to)) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
   return { list, direct };
 }
 
@@ -361,7 +374,7 @@ function openTrip(it) {
   $('#trip-chain').innerHTML = chainHtml(it);
   renderTimeline(it);
   showSheet('#sheet-trip');
-  $('#sheet-trip').scrollTop = 0;
+  $('#trip-scroll').scrollTop = 0;
   setTransitOnMap(it);
   fitTrip(it);
 }

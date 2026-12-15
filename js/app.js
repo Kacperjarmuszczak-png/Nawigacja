@@ -184,6 +184,8 @@ function applyAccent() {
   const a = accent();
   document.documentElement.style.setProperty('--accent', a.c);
   document.documentElement.style.setProperty('--accent-light', a.light);
+  // ciemny napis na zielonym/żółtym, biały na czerwonym – zawsze czytelny
+  document.documentElement.style.setProperty('--on-accent', settings.accent === 'red' ? '#ffffff' : settings.accent === 'yellow' ? '#1d1600' : '#04140a');
   if (state.mapReady && state.map.getLayer('route-line')) {
     state.map.setPaintProperty('route-glow', 'line-color', a.c);
     state.map.setPaintProperty('route-line', 'line-color', a.c);
@@ -443,14 +445,15 @@ function fromNominatim(r) {
   // miasto/miejscowość (nie konkretny adres) – komunikacja kończy się wtedy na dworcu
   const settle = ['city', 'town', 'village', 'municipality', 'hamlet'].includes(r.addresstype)
     || (r.category === 'place' || r.class === 'place') && ['city', 'town', 'village', 'hamlet'].includes(r.type)
-    || (r.type === 'administrative' && !a.road);
+    || (r.type === 'administrative' && !a.road)
+    || (!a.road && !a.house_number && name === city);
   return { name, sub, lat: +r.lat, lon: +r.lon, settle: !!settle };
 }
 
 function getRecents() { return store.get('recents', []); }
 function addRecent(p) {
   const list = getRecents().filter((r) => !(Math.abs(r.lat - p.lat) < 1e-5 && Math.abs(r.lon - p.lon) < 1e-5));
-  list.unshift({ name: p.name, sub: p.sub, lat: p.lat, lon: p.lon, settle: !!p.settle });
+  list.unshift({ name: p.name, sub: p.sub, lat: p.lat, lon: p.lon, settle: p.settle || undefined });
   store.set('recents', list.slice(0, 8));
 }
 
@@ -592,7 +595,7 @@ const FAV_ICONS = {
 function getFavs() { return Object.assign({ home: null, work: null, extra: [] }, store.get('favs', {})); }
 function saveFav(key, p) {
   const f = getFavs();
-  const v = { name: p.name, sub: p.sub, lat: p.lat, lon: p.lon };
+  const v = { name: p.name, sub: p.sub, lat: p.lat, lon: p.lon, settle: p.settle || undefined };
   if (key === 'home' || key === 'work') f[key] = v;
   else if (key === 'new') f.extra = [...f.extra, v].slice(-6);
   else if (key.startsWith('x')) f.extra[+key.slice(1)] = v;
