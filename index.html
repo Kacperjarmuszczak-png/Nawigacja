@@ -50,6 +50,12 @@
     <div class="home-body">
       <h3 class="h-title">Ulubione <span class="chev">›</span></h3>
       <div class="favs" id="favs"></div>
+      <button class="board-entry" id="home-boards-btn">
+        <span class="be-ic"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5M9.5 14h.5M14 14h.5"/></svg></span>
+        <span class="be-t"><b>Tablica odjazdów</b><small>Dworce, metro, tramwaje i autobusy – co, skąd i o której</small></span>
+        <span class="chev">›</span>
+      </button>
+      <div class="saved-boards" id="home-saved-boards"></div>
       <div id="home-recents-wrap">
         <h3 class="h-title">Ostatnie</h3>
         <div class="glass-card list" id="home-recents"></div>
@@ -131,6 +137,41 @@
       <button class="round-btn" id="tr-close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="m8 8 8 8M16 8l-8 8"/></svg></button>
     </div>
     <div class="tr-list" id="tr-list"></div>
+  </section>
+
+  <!-- Wybór stacji / przystanku -->
+  <section class="sheet tall" id="sheet-stops" hidden>
+    <div class="grabber"></div>
+    <div class="route-head">
+      <div class="route-titles"><h2>Tablica odjazdów</h2><p class="muted">Wybierz dworzec, stację metra lub przystanek</p></div>
+      <button class="round-btn" id="stops-close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="m8 8 8 8M16 8l-8 8"/></svg></button>
+    </div>
+    <label class="search-field stops-search">
+      <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+      <input id="stops-input" type="search" placeholder="Np. Warszawa Centralna, Centrum, Rondo ONZ" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    </label>
+    <div id="stops-list"></div>
+  </section>
+
+  <!-- Tablica odjazdów -->
+  <section class="sheet tall" id="sheet-board" hidden>
+    <div class="grabber"></div>
+    <div class="route-head">
+      <button class="round-btn back" id="board-back" aria-label="Wróć"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
+      <div class="route-titles"><h2 id="board-title">—</h2><p class="muted" id="board-sub"></p></div>
+      <button class="round-btn star" id="board-star" aria-label="Zapisz"><svg viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z"/></svg></button>
+    </div>
+    <div class="segmented two" id="board-kind">
+      <span class="seg-thumb"></span>
+      <button data-k="dep" class="active">Odjazdy</button>
+      <button data-k="arr">Przyjazdy</button>
+    </div>
+    <div class="chips board-chips" id="board-chips"></div>
+    <div class="trip-scroll board-scroll" id="board-scroll"><div id="board-list"></div></div>
+    <div class="actions trip-actions">
+      <button class="btn secondary" id="board-map">Na mapie</button>
+      <button class="btn primary" id="board-go">Prowadź tutaj</button>
+    </div>
   </section>
 
   <!-- Szczegóły połączenia -->
@@ -305,5 +346,6 @@
   <script src="js/app.js"></script>
   <script src="js/transit.js"></script>
   <script src="js/extras.js"></script>
+  <script src="js/boards.js"></script>
 </body>
 </html>

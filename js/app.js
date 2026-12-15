@@ -573,7 +573,7 @@ $('#search-cancel').addEventListener('click', closePicker);
 
 /* ---------------- Arkusze ---------------- */
 
-const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip'];
+const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip', '#sheet-stops', '#sheet-board'];
 function showSheet(id) {
   if (!id && !state.nav) id = '#sheet-home';
   SHEETS.forEach((s) => { $(s).hidden = s !== id; });
@@ -2343,7 +2343,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '19';
+const APP_VERSION = '20';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

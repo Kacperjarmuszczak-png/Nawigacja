@@ -184,6 +184,7 @@ async function renderNearby(force) {
         rows.push({
           mode: mk, color: legColor(st, mk), line: shortLine(st.routeShortName || st.displayName || st.tripShortName || '').code,
           head: st.headsign || st.tripTo?.name || '', stop: pl.name || x.s.name, lat: pl.lat ?? x.s.lat, lon: pl.lon ?? x.s.lon,
+          stopId: pl.stopId || x.s.stopId, parentId: pl.parentId || x.s.parentId || null, modes: x.s.modes || [],
           dep, sched: tdate(pl.scheduledDeparture) || dep, rt: !!st.realTime, track: pl.track || '',
           cancelled: !!(st.cancelled || st.tripCancelled),
         });
@@ -217,8 +218,7 @@ function drawNearby(rows) {
       ${r.cancelled ? '<span class="rt red">odwołany</span>' : late > 0 ? `<span class="rt ${delayLevel(late)}">+${late} min</span>` : r.rt ? '<span class="rt green">na czas</span>' : minsUntil(r.dep) < 60 ? `<small>${fmtClock(r.dep)}</small>` : ''}
       ${r.next.length ? `<small>potem ${r.next.slice(0, 2).map((t) => Math.max(0, minsUntil(t))).join(', ')} min</small>` : ''}</span>`;
     b.addEventListener('click', () => {
-      setFollow(false);
-      state.map?.flyTo({ center: [r.lon, r.lat], zoom: 17, duration: 800 });
+      if (typeof openBoard === 'function') openBoard({ id: r.parentId || r.stopId, name: r.parentId ? r.stop : stopBase(r.stop), lat: r.lat, lon: r.lon, modes: r.modes, near: !r.parentId });
     });
     box.appendChild(b);
   });
