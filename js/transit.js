@@ -329,7 +329,7 @@ function renderTransitList(list, walkOnly) {
     const dep = fr ? fr.start : it.start;
     const leave = minsUntil(it.start);
     const td = tripDelay(it);
-    const delay = td != null ? `<span class="rt ${delayLevel(td)}">${td > 0 ? '+' + td + ' min' : 'na czas'}</span>` : '';
+    const delay = td != null ? `<span class="rt ${delayLevel(td)}">${td > 0 ? '+' + td + ' min' : 'na czas'}</span>` : `<span class="rt none">wg rozkładu</span>`;
     b.innerHTML = `
       <div class="tr-top">
         <span class="tr-in" data-t="${dep.getTime()}">${countdown(dep)}</span>
@@ -402,10 +402,14 @@ function renderTimeline(it) {
       return;
     }
     const delay = l.realtime ? ` <span class="rt ${delayLevel(l.delay)}">${l.delay > 0 ? '+' + l.delay : '●'}</span>` : '';
+    const liveNote = l.realtime
+      ? `<div class="live-note on">● Na żywo${Math.max(l.delay, l.delayEnd) > 0 ? ` · opóźnienie ${Math.max(l.delay, l.delayEnd)} min` : ' · na czas'}</div>`
+      : `<div class="live-note">Godziny z rozkładu – przewoźnik nie podaje opóźnień na żywo</div>`;
     row('stop board', fmtClock(l.start) + delay, `
       <b>${escapeHtml(l.from.name)}</b>
       <div class="tl-line">${lineBadge(l, true)}<span>→ ${escapeHtml(l.headsign || l.to.name)}</span></div>
-      ${l.lineName || l.track ? `<div class="muted small">${[l.lineName, l.track ? 'tor/peron ' + l.track : ''].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}`, l.color);
+      ${l.lineName || l.track ? `<div class="muted small">${[l.lineName, l.track ? 'tor/peron ' + l.track : ''].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}
+      ${liveNote}`, l.color);
     const n = l.stops.length + 1;
     const id = 'st' + i;
     row('ride', '', `

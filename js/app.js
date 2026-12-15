@@ -2166,7 +2166,7 @@ function updateIsland(j) {
   if ($('#isl-text').textContent !== text) $('#isl-text').textContent = text;
   $('#isl-badge').textContent = delayText(d);
   const lv = delayLevel(d);
-  $('#isl-status').textContent = d == null ? 'Bez opóźnień' : lv === 'green' ? 'Na czas' : `${lv === 'yellow' ? 'Lekkie' : 'Duże'} opóźnienie · +${d} min`;
+  $('#isl-status').textContent = d == null ? (route.mode === 'transit' ? 'Wg rozkładu (brak danych na żywo)' : 'Bez opóźnień') : lv === 'green' ? 'Na czas' : `${lv === 'yellow' ? 'Lekkie' : 'Duże'} opóźnienie · +${d} min`;
   $('#isl-eta').textContent = `Przyjazd ${$('#nav-eta').textContent} · zostało ${$('#nav-rtime').textContent} ${$('#nav-rtime-u').textContent}`;
   if (island.classList.contains('open')) renderIslandList();
 }
@@ -2246,6 +2246,25 @@ showSheet(null);
 initMap();
 startGeo();
 
+// Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
+const APP_VERSION = '15';
+async function checkUpdate() {
+  if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    const v = (await r.json()).v;
+    if (v && v !== APP_VERSION) {
+      // zabezpieczenie przed pętlą przeładowań, gdy przeglądarka poda jeszcze stary plik
+      const key = 'upd-' + v, last = +sessionStorage.getItem(key) || 0;
+      if (Date.now() - last < 10 * 60000) return;
+      sessionStorage.setItem(key, Date.now());
+      try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+      location.reload();
+    }
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+setTimeout(checkUpdate, 4000);
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
