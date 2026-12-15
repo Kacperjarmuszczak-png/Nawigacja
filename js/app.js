@@ -219,7 +219,7 @@ async function initMap() {
       center: [DEFAULT_CENTER.lon, DEFAULT_CENTER.lat],
       zoom: 12,
       attributionControl: { compact: true },
-      maxPitch: 70,
+      maxPitch: 82,
     });
   } catch (e) {
     console.warn('Mapa nie wystartowała', e);
@@ -1316,6 +1316,43 @@ async function requestWake() {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.nav) requestWake(); });
 
 const SIM_SPEED = { car: 16, bike: 5.5, foot: 1.6 }; // m/s
+// widoki kamery w nawigacji: pochylenie i przybliżenie względem podstawowego
+const NAV_VIEWS = {
+  drive: { pitch: 77, dz: 1.15, ic: '3D+', n: 'Za autem', t: 'Widok za autem' },
+  '3d': { pitch: 62, dz: 0, ic: '3D', n: 'Widok 3D', t: 'Widok 3D' },
+  '2d': { pitch: 0, dz: -0.6, ic: '2D', n: 'Z góry', t: 'Widok z góry' },
+};
+function navZoomBy(dz) {
+  const n = state.nav; if (!n) return;
+  n.zoomOff = clamp(n.zoomOff + dz, -3, 2);
+  store.set('navZoom', n.zoomOff);
+}
+// ekran nawigacji leży nad mapą – szczypanie i kółko obsługujemy sami
+{
+  const navEl = $('#nav');
+  let pinch = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  navEl.addEventListener('touchstart', (e) => { if (e.touches.length === 2 && state.nav) pinch = { d: dist(e.touches), z: state.nav.zoomOff }; }, { passive: true });
+  navEl.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2 || !state.nav) return;
+    state.nav.zoomOff = clamp(pinch.z + Math.log2(dist(e.touches) / pinch.d), -3, 2);
+    e.preventDefault();
+  }, { passive: false });
+  navEl.addEventListener('touchend', () => { if (pinch && state.nav) store.set('navZoom', state.nav.zoomOff); pinch = null; });
+  navEl.addEventListener('wheel', (e) => { if (!state.nav || e.target.closest('.nav-card, .island, .nav-bottom')) return; navZoomBy(-e.deltaY / 400); }, { passive: true });
+}
+$('#nav-zoom-in')?.addEventListener('click', () => navZoomBy(0.5));
+$('#nav-zoom-out')?.addEventListener('click', () => navZoomBy(-0.5));
+setTimeout(function hookNavPinch() {
+  if (!state.map) return setTimeout(hookNavPinch, 300);
+  // szczypanie w czasie jazdy zmienia przybliżenie kamery (a nie wyłącza prowadzenia)
+  state.map.on('zoom', (e) => {
+    const n = state.nav;
+    if (!n || !e.originalEvent) return;
+    n.zoomOff = clamp(state.map.getZoom() - n.baseZoom, -3, 2);
+    store.set('navZoom', n.zoomOff);
+  });
+}, 300);
 const SIM_MULS = [1, 3, 10];
 
 function startNav(sim) {
@@ -1331,7 +1368,7 @@ function startNav(sim) {
   }
   const h0 = bearingAt(route, d0, d0 + 30);
   state.nav = {
-    pitch: 64, overviewUntil: 0, lastSlice: 0,
+    view: store.get('navView', 'drive'), pitch: NAV_VIEWS[store.get('navView', 'drive')]?.pitch ?? 76, zoomOff: store.get('navZoom', 0), baseZoom: 17, overviewUntil: 0, lastSlice: 0,
     sim, d: d0, est: d0, measured: d0, speed: 0,
     simMul: SIM_MULS[0], simSpeed: 0,
     camH: h0, arrowH: h0, idx: segIndex(route, d0),
@@ -1390,7 +1427,9 @@ function enterMapNav() {
 function updateNavButtons() {
   $('#nav-voice .ic').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff');
   $('#nav-voice small').textContent = settings.voice ? 'Głos' : 'Wyciszony';
-  $('#nav-view .ic').textContent = state.nav && state.nav.pitch < 10 ? '3D' : '2D';
+  const v = NAV_VIEWS[state.nav?.view] || NAV_VIEWS.drive;
+  $('#nav-view .ic').textContent = v.ic;
+  $('#nav-view small').textContent = v.n;
   $('#nav-view').hidden = !state.map;
 }
 
@@ -1405,7 +1444,11 @@ $('#nav-voice').addEventListener('click', () => {
 });
 $('#nav-view').addEventListener('click', () => {
   const n = state.nav; if (!n) return;
-  n.pitch = n.pitch < 10 ? 64 : 0;
+  const keys = Object.keys(NAV_VIEWS);
+  n.view = keys[(keys.indexOf(n.view) + 1) % keys.length];
+  n.pitch = NAV_VIEWS[n.view].pitch;
+  store.set('navView', n.view);
+  toast(NAV_VIEWS[n.view].t, 1400);
   updateNavButtons();
 });
 $('#nav-overview').addEventListener('click', () => {
@@ -2012,13 +2055,21 @@ function renderMapNav() {
   const off = route.mode === 'car' && nav.offAt ? nav.offAt(nav.d) : 0;
   const ll = lateral(route, nav.d, off);
   const kmh = nav.speed * 3.6;
-  const zoom = kmh > 90 ? 16.2 : kmh > 50 ? 16.8 : 17.4;
+  // widok „za autem”: kamera nisko i blisko, widać pasy jak w samochodzie
+  const V = NAV_VIEWS[nav.view] || NAV_VIEWS.drive;
+  const base = (kmh > 90 ? 16.2 : kmh > 50 ? 16.8 : 17.4) + V.dz;
+  nav.baseZoom = base;
+  const zoom = clamp(base + nav.zoomOff, 13, 20.5);
   const over = nav.overviewUntil > now;
   $('#nav').classList.toggle('overview', over);
   if (over) return;
   if (nav.overviewUntil) { nav.overviewUntil = 0; }
-  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: nav.pitch, zoom: nav.pitch < 10 ? zoom - 0.6 : zoom });
-  $('.puck-arrow').style.transform = `rotate(${angDiff(nav.camH, nav.arrowH)}rad)`;
+  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: nav.pitch, zoom });
+  // strzałka/auto leży „na jezdni” – pochylone razem z kamerą
+  const rot = `rotate(${angDiff(nav.camH, nav.arrowH).toFixed(3)}rad)`;
+  $('.puck-arrow').style.transform = `perspective(420px) rotateX(${(nav.pitch * 0.7).toFixed(1)}deg) ${rot}`;
+  $('.puck-car').style.transform = `perspective(500px) rotateX(${(nav.pitch * 0.55).toFixed(1)}deg) ${rot}`;
+  $('#nav').classList.toggle('drive-view', nav.view === 'drive');
 }
 
 /* ---------- Widok Fokus (świecąca trasa na ciemnym tle) ---------- */
@@ -2470,7 +2521,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

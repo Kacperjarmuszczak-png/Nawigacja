@@ -1,4 +1,4 @@
-const CACHE = 'nawigacja-v25';
+const CACHE = 'nawigacja-v26';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/mapstyle.js', 'js/app.js', 'js/voice.js', 'js/transit.js', 'js/extras.js', 'js/boards.js', 'js/live.js', 'js/shops.js', 'js/traffic.js', 'version.json',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
