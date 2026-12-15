@@ -1,0 +1,9 @@
+# Cloudflare Worker – pośrednik PKP PLK (instrukcja: proxy/README.md)
+# Klucz PLK ustawiasz w Cloudflare jako sekret PLK_API_KEY – nie wpisuj go tutaj.
+name = "nawigacja-pkp"
+main = "plk-worker.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://kacperjarmuszczak-png.github.io"
