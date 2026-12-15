@@ -101,8 +101,8 @@
       <label class="row">
         <span>Widok podczas jazdy</span>
         <select id="set-view">
-          <option value="focus">Fokus</option>
           <option value="map">Mapa 3D</option>
+          <option value="focus">Fokus</option>
         </select>
       </label>
     </div>
@@ -112,35 +112,46 @@
   <!-- Nawigacja -->
   <div id="nav" hidden>
     <canvas id="focus"></canvas>
-    <div class="nav-puck"><svg viewBox="0 0 40 40"><path d="M20 5 32 33 20 27 8 33z"/></svg></div>
-
-    <header class="nav-card">
-      <div class="nav-label" id="nav-label">&nbsp;</div>
-      <div class="nav-street" id="nav-street">—</div>
-      <div class="nav-progress">
-        <div class="bar"><i id="nav-bar"></i></div>
-        <span class="nav-dist" id="nav-dist">—</span>
-      </div>
-      <div class="nav-lanes" id="nav-lanes" hidden></div>
-      <div class="nav-then" id="nav-then" hidden>
-        <span>Potem</span><span class="then-icon" id="nav-then-icon"></span>
-      </div>
-    </header>
-
-    <div class="nav-maneuver" id="nav-icon"></div>
-
-    <div class="nav-side">
-      <button class="nav-btn" id="nav-sim-speed" hidden>1×</button>
-      <button class="nav-btn" id="nav-voice" aria-label="Głos"></button>
-      <button class="nav-btn" id="nav-view" aria-label="Zmień widok"></button>
+    <div class="nav-puck">
+      <div class="puck-ring"></div>
+      <div class="puck-disc"><svg viewBox="0 0 24 24"><path d="M12 3.5 19 20l-7-3.6L5 20z"/></svg></div>
     </div>
 
-    <footer class="nav-bottom">
-      <div class="stat"><b id="nav-eta">—</b><span>przyjazd</span></div>
-      <div class="stat"><b id="nav-rtime">—</b><span id="nav-rtime-u">min</span></div>
-      <div class="stat"><b id="nav-rdist">—</b><span id="nav-rdist-u">km</span></div>
-      <button class="end" id="nav-end">Zakończ</button>
-    </footer>
+    <div class="hud">
+      <div class="hud-row">
+        <section class="mcard">
+          <div class="mcard-main">
+            <div class="m-icon" id="nav-icon"></div>
+            <div class="m-text">
+              <div class="m-dist"><b id="nav-dist-v">—</b><span id="nav-dist-u"></span></div>
+              <div class="m-street"><span class="badge" id="nav-badge" hidden></span><span id="nav-street">—</span></div>
+            </div>
+          </div>
+          <div class="m-progress"><div class="track"><i id="nav-prog"></i><b id="nav-prog-dot"></b></div></div>
+          <div class="m-foot">
+            <span class="m-next" id="nav-then" hidden>Potem <span id="nav-then-icon"></span></span>
+            <span class="m-sep" id="nav-then-sep" hidden></span>
+            <span><b id="nav-rtime">—</b> <small id="nav-rtime-u">min</small></span>
+            <span><b id="nav-rdist">—</b> <small id="nav-rdist-u">km</small></span>
+            <span class="m-eta"><b id="nav-eta">—</b></span>
+          </div>
+        </section>
+        <div class="speed" id="nav-speed"><b id="nav-speed-v">0</b><span>km/h</span></div>
+      </div>
+      <div class="lanes-box" id="nav-lanes" hidden></div>
+    </div>
+
+    <div class="hud-bottom">
+      <button class="hb-end" id="nav-end" aria-label="Zakończ">
+        <svg viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></svg>
+      </button>
+      <div class="street-pill" id="nav-current" hidden></div>
+      <div class="hb-right">
+        <button class="nav-btn" id="nav-sim-speed" hidden>1×</button>
+        <button class="nav-btn" id="nav-voice" aria-label="Głos"></button>
+        <button class="nav-btn" id="nav-view" aria-label="Zmień widok"></button>
+      </div>
+    </div>
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

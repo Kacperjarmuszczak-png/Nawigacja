@@ -1,22 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <radialGradient id="g" cx="50%" cy="108%" r="75%">
-      <stop offset="0" stop-color="#7a66f5" stop-opacity="1"/>
-      <stop offset="0.35" stop-color="#7a66f5" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="#7a66f5" stop-opacity="0"/>
+    <radialGradient id="bg" cx="50%" cy="55%" r="70%">
+      <stop offset="0" stop-color="#241a3d"/><stop offset="0.6" stop-color="#0d0a17"/><stop offset="1" stop-color="#050408"/>
     </radialGradient>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#1b1a22"/><stop offset="1" stop-color="#0c0b12"/>
+    <linearGradient id="side" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d43cf0"/><stop offset="0.55" stop-color="#a03cf5"/><stop offset="1" stop-color="#4a3cff"/>
     </linearGradient>
-    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfc8ff"/>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3dcff"/>
     </linearGradient>
-    <filter id="blur"><feGaussianBlur stdDeviation="14"/></filter>
+    <linearGradient id="face" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#cf6ef0"/><stop offset="0.5" stop-color="#a98ce6"/><stop offset="1" stop-color="#8c86d8"/>
+    </linearGradient>
+    <linearGradient id="puck" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#b98cff"/><stop offset="1" stop-color="#7d4cf2"/>
+    </linearGradient>
+    <linearGradient id="arrow" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4fa3ff"/><stop offset="1" stop-color="#2b4cf0"/>
+    </linearGradient>
+    <linearGradient id="route" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#9a5cf5"/><stop offset="1" stop-color="#6d3cf0"/>
+    </linearGradient>
+    <filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#2a0b4d" flood-opacity="0.55"/></filter>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="28"/></filter>
+    <clipPath id="clip"><rect x="128" y="124" width="256" height="252" rx="34"/></clipPath>
   </defs>
   <rect width="512" height="512" fill="url(#bg)"/>
-  <rect width="512" height="512" fill="url(#g)"/>
-  <path d="M196 520 C 210 400, 250 330, 256 120" stroke="#7a66f5" stroke-width="44" fill="none" stroke-linecap="round" opacity="0.5" filter="url(#blur)"/>
-  <path d="M196 520 C 210 400, 250 330, 256 120" stroke="#9583ff" stroke-width="16" fill="none" stroke-linecap="round"/>
-  <path d="M196 520 C 210 400, 250 330, 256 120" stroke="#e2ddff" stroke-width="5" fill="none" stroke-linecap="round"/>
-  <path d="M256 196 L316 330 L196 330 Z" fill="url(#a)" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>
+  <ellipse cx="262" cy="410" rx="170" ry="34" fill="#9b3cf5" opacity="0.55" filter="url(#glow)"/>
+  <g transform="rotate(-3 256 256)">
+    <!-- grubość kafelka -->
+    <rect x="104" y="118" width="310" height="300" rx="52" fill="url(#side)"/>
+    <!-- obwódka -->
+    <rect x="102" y="98" width="308" height="300" rx="52" fill="url(#rim)"/>
+    <!-- mapa -->
+    <rect x="128" y="124" width="256" height="252" rx="34" fill="url(#face)"/>
+    <g clip-path="url(#clip)" stroke="#f6f2ff" stroke-linecap="butt" fill="none">
+      <path d="M178 110v280" stroke-width="22"/>
+      <path d="M262 250v140" stroke-width="22"/>
+      <path d="M110 232h300" stroke-width="22"/>
+      <path d="M280 110v28a42 42 0 0 0 42 42h80" stroke-width="22"/>
+    </g>
+    <!-- trasa -->
+    <path d="M262 236c50 0 82-28 82-82v-44" stroke="#efe8ff" stroke-width="30" fill="none" clip-path="url(#clip)"/>
+    <path d="M262 236c50 0 82-28 82-82v-44" stroke="url(#route)" stroke-width="22" fill="none" stroke-linecap="round" clip-path="url(#clip)"/>
+    <!-- znacznik -->
+    <g filter="url(#sh)">
+      <circle cx="252" cy="240" r="56" fill="#6a3ae0"/>
+      <circle cx="252" cy="234" r="56" fill="url(#puck)"/>
+    </g>
+    <path d="M252 198 274 262 252 250 230 262z" fill="url(#arrow)" stroke="#2238c8" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M252 198 252 250 230 262z" fill="#ffffff" opacity="0.18"/>
+  </g>
 </svg>

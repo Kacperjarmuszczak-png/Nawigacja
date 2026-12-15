@@ -27,7 +27,7 @@ const ACCENTS = {
 const settings = {
   accent: store.get('accent', 'violet'),
   voice: store.get('voice', true),
-  view: store.get('view', 'focus'),
+  view: store.get('view2', 'map'),
 };
 if (!ACCENTS[settings.accent]) settings.accent = 'violet';
 const accent = () => ACCENTS[settings.accent];
@@ -182,7 +182,6 @@ function applyAccent() {
 
 /* ---------------- Mapa ---------------- */
 
-const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 
 function initMap() {
   if (!window.maplibregl) { console.warn('MapLibre niedostępne'); return; }
@@ -190,7 +189,7 @@ function initMap() {
   try {
     map = new maplibregl.Map({
       container: 'map',
-      style: darkQuery.matches ? STYLES.dark : STYLES.light,
+      style: STYLES.dark,
       center: [DEFAULT_CENTER.lon, DEFAULT_CENTER.lat],
       zoom: 12,
       attributionControl: { compact: true },
@@ -204,13 +203,11 @@ function initMap() {
   map.on('style.load', () => {
     state.mapReady = true;
     addRouteLayers();
+    decorateStyle();
     if (state.route) setRouteOnMap(state.route);
   });
   map.on('error', (e) => console.warn('map:', e && e.error ? e.error.message : e));
   map.on('dragstart', () => setFollow(false));
-  darkQuery.addEventListener?.('change', () => {
-    map.setStyle(darkQuery.matches ? STYLES.dark : STYLES.light);
-  });
   setupLongPress(map);
 }
 
@@ -233,6 +230,37 @@ function addRouteLayers() {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': a.light, 'line-width': 2, 'line-opacity': 0.9 },
   });
+}
+
+// Nocny klimat: granatowe tło, budynki 3D, niebo
+function decorateStyle() {
+  const map = state.map;
+  try {
+    const layers = map.getStyle().layers || [];
+    for (const l of layers) {
+      if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#121827');
+      if (l['source-layer'] === 'water' && l.type === 'fill') map.setPaintProperty(l.id, 'fill-color', '#0b1220');
+    }
+    const bl = layers.find((l) => l['source-layer'] === 'building');
+    const firstSymbol = layers.find((l) => l.type === 'symbol');
+    if (bl && !map.getLayer('buildings-3d')) {
+      map.addLayer({
+        id: 'buildings-3d', type: 'fill-extrusion', source: bl.source, 'source-layer': 'building', minzoom: 14,
+        paint: {
+          'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], ['get', 'height'], 12], 0, '#1f2638', 60, '#2c3550'],
+          'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 14, 0, 15.5, ['coalesce', ['get', 'render_height'], ['get', 'height'], 12]],
+          'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
+          'fill-extrusion-opacity': 0.92,
+        },
+      }, firstSymbol ? firstSymbol.id : undefined);
+    }
+  } catch (e) { console.warn('styl', e); }
+  try {
+    map.setSky?.({
+      'sky-color': '#0a1022', 'horizon-color': '#2a3552', 'fog-color': '#161d2e',
+      'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.35,
+    });
+  } catch {}
 }
 
 const emptyFC = () => ({ type: 'FeatureCollection', features: [] });
@@ -732,12 +760,15 @@ function describe(s) {
     default:
       verb = turnVerb(s.mod); joinW = true;
   }
-  if (!name) return { label: 'Następny manewr', title: verb, say: verb, icon: iconFor(s) };
+  const badge = s.type === 'off ramp' ? 'ZJAZD'
+    : (s.type === 'roundabout' || s.type === 'rotary' || s.type === 'roundabout turn') && s.exit ? `${s.exit}. ZJAZD` : '';
+  if (!name) return { label: 'Następny manewr', title: verb, say: verb, icon: iconFor(s), badge };
   return {
     label: joinW ? `${verb} w` : verb,
     title: name,
     say: `${verb}, ${name}`,
     icon: iconFor(s),
+    badge,
   };
 }
 
@@ -797,6 +828,7 @@ function startNav(sim) {
   };
 
   document.body.classList.add('navigating');
+  if (!state.map && settings.view === 'map') settings.view = 'focus';
   const nav = $('#nav');
   nav.hidden = false;
   nav.classList.remove('arrived');
@@ -832,7 +864,7 @@ function stopNav() {
 
 function enterMapNav() {
   if (!state.map) return;
-  state.map.setPadding({ top: innerHeight * 0.32, bottom: 0, left: 0, right: 0 });
+  state.map.setPadding({ top: innerHeight * 0.44, bottom: 0, left: 0, right: 0 });
 }
 
 function updateNavButtons() {
@@ -851,7 +883,7 @@ $('#nav-voice').addEventListener('click', () => {
 });
 $('#nav-view').addEventListener('click', () => {
   settings.view = settings.view === 'map' ? 'focus' : 'map';
-  store.set('view', settings.view);
+  store.set('view2', settings.view);
   $('#set-view').value = settings.view;
   $('#nav').classList.toggle('map-view', settings.view === 'map');
   if (settings.view === 'map') { enterMapNav(); if (!state.map) toast('Mapa niedostępna'); }
@@ -958,8 +990,12 @@ function updateNavUi() {
   if (j !== nav.stepIdx) {
     nav.stepIdx = j;
     const desc = describe(step);
-    $('#nav-label').textContent = desc.label;
     $('#nav-street').textContent = desc.title;
+    $('#nav-badge').hidden = !desc.badge;
+    $('#nav-badge').textContent = desc.badge || '';
+    const cur = j > 0 ? steps[j - 1].name || steps[j - 1].ref : '';
+    $('#nav-current').hidden = !cur;
+    $('#nav-current').textContent = cur || '';
     const ic = $('#nav-icon');
     ic.innerHTML = svgIcon(desc.icon);
     ic.classList.remove('pop'); void ic.offsetWidth; ic.classList.add('pop');
@@ -968,6 +1004,7 @@ function updateNavUi() {
       $('#nav-then').hidden = false;
       $('#nav-then-icon').innerHTML = svgIcon(iconFor(next));
     } else $('#nav-then').hidden = true;
+    $('#nav-then-sep').hidden = $('#nav-then').hidden;
     const lb = $('#nav-lanes');
     if (step.lanes && route.mode === 'car') {
       lb.innerHTML = step.lanes.map((l) => `<span class="lane ${l.valid ? 'ok' : ''}">${svgIcon(laneIconKey(l, step))}</span>`).join('');
@@ -975,8 +1012,13 @@ function updateNavUi() {
   }
 
   $('#nav-lanes').hidden = !($('#nav-lanes').innerHTML && distTo < 700);
-  $('#nav-bar').style.width = `${clamp(1 - distTo / legLen, 0, 1) * 100}%`;
-  $('#nav-dist').textContent = fmtDist(distTo).s;
+  const dd = fmtDist(distTo);
+  $('#nav-dist-v').textContent = dd.v;
+  $('#nav-dist-u').textContent = dd.u;
+  const prog = clamp(d / route.total, 0, 1) * 100;
+  $('#nav-prog').style.width = prog + '%';
+  $('#nav-prog-dot').style.left = prog + '%';
+  $('#nav-speed-v').textContent = Math.round((nav.speed || 0) * 3.6);
 
   // Pozostały czas wg czasów odcinków
   let rem = 0;
@@ -1009,8 +1051,8 @@ function updateNavUi() {
   if (remaining < 12 && !nav.arrived) {
     nav.arrived = true;
     $('#nav').classList.add('arrived');
-    $('#nav-bar').style.width = '100%';
-    $('#nav-dist').textContent = 'Na miejscu';
+    $('#nav-dist-v').textContent = 'Na miejscu';
+    $('#nav-dist-u').textContent = '';
     if (!nav.announced.has('arrive')) { nav.announced.add('arrive'); speak('Jesteś u celu'); }
   }
 }
@@ -1023,9 +1065,9 @@ function renderMapNav() {
   const p = pointAt(route, nav.d);
   const ll = route.fromXY(p.x, p.y);
   const kmh = nav.speed * 3.6;
-  const zoom = kmh > 90 ? 16 : kmh > 50 ? 16.6 : 17.2;
-  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: 60, zoom });
-  $('.nav-puck').style.transform = `translate(-50%,-50%) rotate(${angDiff(nav.camH, nav.arrowH)}rad)`;
+  const zoom = kmh > 90 ? 16.2 : kmh > 50 ? 16.8 : 17.4;
+  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: 64, zoom });
+  $('.puck-disc svg').style.transform = `rotate(${angDiff(nav.camH, nav.arrowH)}rad)`;
 }
 
 /* ---------- Widok Fokus (świecąca trasa na ciemnym tle) ---------- */
@@ -1264,7 +1306,7 @@ $('#btn-settings').addEventListener('click', () => {
 });
 $('#settings-close').addEventListener('click', () => showSheet(sheetBeforeSettings));
 $('#set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; store.set('voice', settings.voice); });
-$('#set-view').addEventListener('change', (e) => { settings.view = e.target.value; store.set('view', settings.view); });
+$('#set-view').addEventListener('change', (e) => { settings.view = e.target.value; store.set('view2', settings.view); });
 
 $('#btn-locate').addEventListener('click', () => {
   startGeo();
