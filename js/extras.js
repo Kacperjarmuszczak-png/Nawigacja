@@ -536,3 +536,113 @@ async function showDestWeather(sel, time, it) {
 /* ---------------- Start ---------------- */
 
 handleUrl().then((used) => { if (!used) checkResume(); });
+
+/* ---------------- Skład pociągu (pośrednik PKP PLK) ---------------- */
+
+let plkProxy = store.get('plkProxy', '');
+const compCache = new Map();
+const localDate = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+function wagonKind(w) {
+  const t = [w.typeName, w.type, ...(w.services || [])].join(' ');
+  const k = [];
+  if (/\b1\s*\.?\s*kl|klas[ay]\s*1|pierwsz|1st/i.test(t)) k.push('c1');
+  if (/sypial|kuszet|couchette|sleep/i.test(t)) k.push('sleep');
+  if (/restaur|gastron|\bbar\b|wars/i.test(t)) k.push('rest');
+  if (/rower|bike/i.test(t)) k.push('bike');
+  if (/niepełnospr|wózk|wheelchair|\bPRM\b/i.test(t)) k.push('acc');
+  return k;
+}
+const KIND_ICON = { rest: '🍴', bike: '🚲', acc: '♿', sleep: '🛏' };
+
+async function fetchComposition(l) {
+  const d = new Date(l.sched || l.start);
+  const q = new URLSearchParams({
+    number: l.line, name: l.lineName || '', date: localDate(d),
+    from: l.from.name, to: l.to.name, time: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
+  });
+  const key = q.toString();
+  const c = compCache.get(key);
+  if (c && Date.now() - c.t < 10 * 60000) return c.v;
+  const p = (async () => {
+    const r = await fetch(`${plkProxy.replace(/\/$/, '')}/composition?${q}`);
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || 'HTTP ' + r.status);
+    return body;
+  })();
+  compCache.set(key, { t: Date.now(), v: p });
+  p.catch(() => compCache.delete(key));
+  return p;
+}
+
+function compHtml(data) {
+  const c = data.composition;
+  const plat = data.from && (data.from.platform || data.from.track)
+    ? ` · ${data.from.platform ? 'peron ' + escapeHtml(data.from.platform) : ''}${data.from.track ? (data.from.platform ? ', ' : '') + 'tor ' + escapeHtml(data.from.track) : ''}` : '';
+  if (!c || !c.wagons || !c.wagons.length) return `<div class="comp-h">Skład pociągu<small>PKP PLK nie podaje składu dla tego kursu${plat}</small></div>`;
+  const wag = c.wagons.map((w, k) => {
+    const kinds = wagonKind(w);
+    return `<button class="wagon ${kinds.join(' ')}" data-k="${k}"><b>${escapeHtml(w.number || String(w.order))}</b><small>${kinds.includes('c1') ? '1 kl.' : kinds.includes('sleep') ? 'sypialny' : kinds.includes('rest') && !/2\s*\.?\s*kl/i.test(w.typeName || '') ? 'bar' : '2 kl.'}</small>${kinds.filter((x) => KIND_ICON[x]).map((x) => `<i>${KIND_ICON[x]}</i>`).join('')}</button>`;
+  }).join('');
+  // wagony jadące do różnych stacji (pociąg się dzieli)
+  const groups = [];
+  c.wagons.forEach((w) => {
+    const dst = w.destination || '';
+    const g = groups[groups.length - 1];
+    if (g && g.dst === dst) g.w.push(w); else groups.push({ dst, w: [w] });
+  });
+  const split = groups.filter((g) => g.dst).length > 1
+    ? groups.filter((g) => g.dst).map((g) => `<div class="comp-note">Wagony ${escapeHtml(g.w[0].number || g.w[0].order)}${g.w.length > 1 ? '–' + escapeHtml(g.w[g.w.length - 1].number || g.w[g.w.length - 1].order) : ''} → ${escapeHtml(g.dst)}</div>`).join('') : '';
+  const changes = (data.changes || []).filter((x) => x && x.startStation).map((x) => `<div class="comp-note warn">Od stacji ${escapeHtml(x.startStation)} skład się zmienia</div>`).join('');
+  const svc = c.services && c.services.length ? `<div class="muted small">${c.services.map(escapeHtml).join(' · ')}</div>` : '';
+  return `<div class="comp-h">Skład pociągu<small>${c.wagons.length} wag.${plat} · wg PKP PLK</small></div>
+    <div class="comp-strip"><span class="loco">🚆</span>${wag}</div>
+    <div class="comp-hint">Kolejność wagonów od czoła składu. Dotknij wagonu, by zobaczyć szczegóły.</div>
+    ${split}${changes}${svc}<div class="comp-detail" hidden></div>`;
+}
+
+function loadCompositions(it, root) {
+  if (!plkProxy) return;
+  root.querySelectorAll('.comp-box[data-leg]').forEach(async (box) => {
+    const l = it.legs[+box.dataset.leg];
+    if (!l) return;
+    box.innerHTML = '<div class="comp-h">Skład pociągu<small><span class="spinner"></span> pobieram z PKP PLK…</small></div>';
+    try {
+      const data = await fetchComposition(l);
+      if (!box.isConnected) return;
+      box.innerHTML = compHtml(data);
+      const c = data.composition;
+      box.querySelectorAll('.wagon').forEach((b) => b.addEventListener('click', () => {
+        const w = c.wagons[+b.dataset.k], det = box.querySelector('.comp-detail');
+        const same = det.dataset.k === b.dataset.k && !det.hidden;
+        box.querySelectorAll('.wagon').forEach((x) => x.classList.toggle('sel', x === b && !same));
+        det.hidden = same; det.dataset.k = b.dataset.k;
+        det.innerHTML = `<b>Wagon ${escapeHtml(w.number || w.order)}</b> · ${w.order}. od czoła${w.typeName ? ' · ' + escapeHtml(w.typeName) : ''}`
+          + (w.destination ? `<br>Jedzie do: ${escapeHtml(w.destination)}` : '')
+          + (w.services.length ? `<br>${w.services.map(escapeHtml).join(' · ')}` : '');
+      }));
+    } catch (e) {
+      if (box.isConnected) box.innerHTML = `<div class="comp-h">Skład pociągu<small>${escapeHtml(e.message || 'brak danych')}</small></div>`;
+    }
+  });
+}
+
+$('#set-plk').value = plkProxy;
+$('#set-plk').addEventListener('change', (e) => {
+  plkProxy = e.target.value.trim().replace(/\/$/, '');
+  if (plkProxy && !/^https:\/\//.test(plkProxy)) plkProxy = 'https://' + plkProxy.replace(/^\w+:\/\//, '');
+  e.target.value = plkProxy;
+  store.set('plkProxy', plkProxy);
+  compCache.clear();
+});
+$('#set-plk-test').addEventListener('click', async () => {
+  $('#set-plk').dispatchEvent(new Event('change'));
+  const st = $('#set-plk-status');
+  if (!plkProxy) { st.textContent = 'Najpierw wklej adres pośrednika.'; return; }
+  st.textContent = 'Sprawdzam…';
+  try {
+    const r = await fetch(plkProxy + '/health');
+    const d = await r.json();
+    st.textContent = d.ok ? '✓ Pośrednik działa i klucz PLK jest przyjęty.' : `✗ ${d.error || d.plk?.error || 'Pośrednik odpowiada, ale PLK odrzuca klucz.'}`;
+  } catch { st.textContent = '✗ Brak połączenia z pośrednikiem – sprawdź adres.'; }
+});

@@ -433,7 +433,8 @@ function renderTimeline(it) {
       ${l.lineName || l.track ? `<div class="muted small">${[l.lineName, fmtTrack(l.track)].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}
       ${trackChg ? `<div class="warn-note">Zmiana: ${escapeHtml(fmtTrack(l.track))} (wg rozkładu ${escapeHtml(fmtTrack(l.schedTrack))})</div>` : ''}
       ${l.cancelled ? `<div class="warn-note">Kurs odwołany – wybierz inne połączenie</div>` : liveNote}
-      ${typeof ticketLinks === 'function' ? ticketLinks(l) : ''}`, l.color);
+      ${typeof ticketLinks === 'function' ? ticketLinks(l) : ''}
+      ${l.mode === 'rail' && !l.cancelled ? `<div class="comp-box" data-leg="${i}"></div>` : ''}`, l.color);
     const n = l.stops.length + 1;
     const id = 'st' + i;
     row('ride', '', `
@@ -445,6 +446,7 @@ function renderTimeline(it) {
   });
 
   tl.innerHTML = rows.join('');
+  if (typeof loadCompositions === 'function') loadCompositions(it, tl);
   tl.querySelectorAll('.tl-toggle').forEach((b) => b.addEventListener('click', () => {
     const box = $('#' + b.dataset.for);
     box.hidden = !box.hidden;

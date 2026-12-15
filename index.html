@@ -205,6 +205,14 @@
       </label>
     </div>
     <p class="fine">Powiadomienia: odjazd, wysiadanie za 2 stacje, zmiana opóźnienia, przyjazd. Na iPhonie działają po dodaniu aplikacji do ekranu głównego i gdy jest otwarta (w trakcie nawigacji ekran nie gaśnie).</p>
+    <div class="group-title">Skład pociągów (PKP PLK)</div>
+    <div class="group">
+      <div class="row proxy-row">
+        <input type="url" class="proxy-input" id="set-plk" placeholder="https://nawigacja-pkp.…workers.dev" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="btn secondary mini" id="set-plk-test">Sprawdź</button>
+      </div>
+    </div>
+    <p class="fine left" id="set-plk-status">Wklej adres swojego pośrednika (Cloudflare Worker z kluczem PLK). Wtedy przy pociągach pokażę kolejność wagonów, ich numery, klasy i usługi. <a href="https://github.com/Kacperjarmuszczak-png/Nawigacja/blob/claude/bold-galileo-nj4oo4/proxy/README.md" target="_blank" rel="noopener">Instrukcja</a></p>
     <div class="group-title">Skróty i Siri</div>
     <div class="group shortcuts" id="shortcuts"></div>
     <p class="fine left">Jak dodać: skopiuj link → aplikacja <b>Skróty</b> → „+” → <b>Otwórz URL</b> → wklej link → nazwij skrót np. „Prowadź do domu”. Potem wystarczy powiedzieć: „Hej Siri, prowadź do domu” albo dodać skrót na ekran główny. Link zawiera współrzędne, więc działa także w Safari.</p>

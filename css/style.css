@@ -868,3 +868,25 @@ body:not(.planning) .planner { display: none; }
 .speed-box.over .speed-now { background: #e3201b; }
 .speed-box.over .speed-limit { animation: sl-pulse 1s ease-in-out infinite; }
 @keyframes sl-pulse { 50% { transform: scale(1.1); } }
+
+/* ---------- Skład pociągu ---------- */
+.comp-box:empty { display: none; }
+.comp-box { margin-top: 10px; }
+.comp-h { font-size: 14px; font-weight: 700; display: flex; flex-direction: column; }
+.comp-h small { font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 1px; }
+.comp-strip { display: flex; gap: 4px; overflow-x: auto; padding: 8px 0 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.comp-strip::-webkit-scrollbar { display: none; }
+.comp-strip .loco { flex: none; display: grid; place-items: center; width: 34px; font-size: 20px; border-radius: 12px 6px 6px 12px; background: var(--fill); }
+.wagon { flex: none; min-width: 46px; padding: 5px 6px; border-radius: 7px; background: var(--fill); display: flex; flex-direction: column; align-items: center; line-height: 1.1; box-shadow: inset 0 0 0 1px var(--hair); }
+.wagon b { font-size: 15px; }
+.wagon small { font-size: 10px; color: var(--muted); }
+.wagon i { font-style: normal; font-size: 11px; }
+.wagon.c1 { background: color-mix(in srgb, #ffcc00 22%, var(--fill)); }
+.wagon.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.comp-hint { font-size: 11px; color: var(--faint); }
+.comp-note { font-size: 13px; margin-top: 4px; }
+.comp-note.warn { color: #ff9f0a; font-weight: 600; }
+.comp-detail { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--fill-2); font-size: 13px; line-height: 1.4; }
+.proxy-row { gap: 8px; }
+.proxy-input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font-size: 15px; outline: 0; }
+.fine a { color: var(--accent); }
