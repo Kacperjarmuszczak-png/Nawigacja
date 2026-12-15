@@ -58,16 +58,43 @@ const NAME = ['coalesce', ['get', 'name:pl'], ['get', 'name:latin'], ['get', 'na
 const FONT_R = ['Noto Sans Regular'], FONT_B = ['Noto Sans Bold'], FONT_I = ['Noto Sans Italic'];
 const z = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops];
 
+// Prawdziwe szerokości ulic (m): jezdnia jednokierunkowa / dwukierunkowa, chodnik z każdej strony
+const ROAD_M = {
+  service: { ow: 4, tw: 4.5, side: 0.5, lanes: [1, 2] },
+  minor: { ow: 4.5, tw: 7, side: 2.2, lanes: [1, 2] },
+  secondary: { ow: 7, tw: 10, side: 2.6, lanes: [2, 2] },
+  primary: { ow: 9.5, tw: 14, side: 3, lanes: [3, 4] },
+  motorway: { ow: 11.5, tw: 23, side: 1, lanes: [3, 6] },
+};
+const ROAD_CLASS = { track: 'service', service: 'service', minor: 'minor', tertiary: 'secondary', secondary: 'secondary', trunk: 'primary', primary: 'primary', motorway: 'motorway' };
+const MAP_LAT = 52; // skala metrów liczona dla Polski
+const mPerPx = (zz, lat = MAP_LAT) => (40075016 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zz);
+const ONEWAY = ['match', ['get', 'oneway'], [1, -1], true, false];
+// Szerokość w metrach od zoomu 16 w górę (wyrażenie może zależeć od cech drogi), wcześniej zwykłe progi
+function metric(low, metres, minPx = 0) {
+  const at = (zz) => (minPx ? ['max', minPx, ['*', metres, 1 / mPerPx(zz)]] : ['*', metres, 1 / mPerPx(zz)]);
+  return ['interpolate', ['exponential', 2], ['zoom'], ...low, 16, at(16), 21, at(21)];
+}
+
 function roadLayers(src) {
   const cls = (list) => ['match', ['get', 'class'], list, true, false];
   const defs = [
-    { id: 'service', f: cls(['service', 'track']), c: C.service, s: [14, 0.5, 18, 8] },
-    { id: 'minor', f: cls(['minor']), c: C.minor, s: [12, 0.4, 14, 2, 18, 12] },
-    { id: 'secondary', f: cls(['secondary', 'tertiary']), c: C.secondary, s: [10, 0.6, 14, 4, 18, 16] },
-    { id: 'primary', f: cls(['primary', 'trunk']), c: C.primary, s: [8, 0.6, 14, 5.5, 18, 20] },
-    { id: 'motorway', f: cls(['motorway']), c: C.motorway, s: [6, 0.6, 14, 6.5, 18, 24] },
-  ].map((d) => ({ ...d, w: z(...d.s), wc: z(...d.s.map((v, i) => (i % 2 ? v * 1.35 + 0.6 : v))) }));
+    { id: 'service', k: 'service', f: cls(['service', 'track']), c: C.service, s: [14, 0.5] },
+    { id: 'minor', k: 'minor', f: cls(['minor']), c: C.minor, s: [12, 0.4, 14, 2] },
+    { id: 'secondary', k: 'secondary', f: cls(['secondary', 'tertiary']), c: C.secondary, s: [10, 0.6, 14, 4] },
+    { id: 'primary', k: 'primary', f: cls(['primary', 'trunk']), c: C.primary, s: [8, 0.6, 14, 5.5] },
+    { id: 'motorway', k: 'motorway', f: cls(['motorway']), c: C.motorway, s: [6, 0.6, 14, 6.5] },
+  ].map((d) => {
+    const R = ROAD_M[d.k];
+    const m = ['case', ONEWAY, R.ow, R.tw];
+    return {
+      ...d, R, m,
+      w: metric(d.s, m),
+      wc: metric(d.s.map((v, i) => (i % 2 ? v * 1.35 + 0.6 : v)), ['+', m, 2 * R.side]),
+    };
+  });
   const out = [];
+  // Chodniki / pobocza
   for (const d of defs) {
     out.push({
       id: `road-${d.id}-casing`, type: 'line', source: src, 'source-layer': 'transportation', filter: d.f,
@@ -75,6 +102,7 @@ function roadLayers(src) {
       paint: { 'line-color': C.casing, 'line-width': d.wc, 'line-opacity': ['match', ['get', 'brunnel'], 'tunnel', 0.3, 1] },
     });
   }
+  // Jezdnie
   for (const d of defs) {
     out.push({
       id: `road-${d.id}`, type: 'line', source: src, 'source-layer': 'transportation', filter: d.f,
@@ -82,6 +110,34 @@ function roadLayers(src) {
       paint: { 'line-color': d.c, 'line-width': d.w, 'line-opacity': ['match', ['get', 'brunnel'], 'tunnel', 0.45, 1] },
     });
   }
+  // Oznakowanie poziome: oś jezdni i linie między pasami (widoczne z bliska)
+  const markW = metric([15, 0.6], 0.15, 1);
+  const fade = ['interpolate', ['linear'], ['zoom'], 15.5, 0, 16.5, 0.6];
+  const mark = (id, filter, offsetMetres, dash) => ({
+    id, type: 'line', source: src, 'source-layer': 'transportation', minzoom: 15.5,
+    filter: ['all', filter, ['!=', ['get', 'brunnel'], 'tunnel']],
+    layout: { 'line-join': 'round' },
+    paint: {
+      'line-color': '#d9d9e0', 'line-width': markW, 'line-opacity': fade,
+      ...(offsetMetres ? { 'line-offset': metric([15, 0], offsetMetres) } : {}),
+      ...(dash ? { 'line-dasharray': dash } : {}),
+    },
+  });
+  const two = ['!', ONEWAY];
+  out.push(
+    // oś ulic dwukierunkowych: przerywana na mniejszych, podwójna ciągła na głównych
+    mark('mark-center-dash', ['all', two, cls(['minor', 'secondary', 'tertiary'])], 0, [6, 8]),
+    mark('mark-center-l', ['all', two, cls(['primary', 'trunk', 'motorway'])], -0.2),
+    mark('mark-center-r', ['all', two, cls(['primary', 'trunk', 'motorway'])], 0.2),
+    // linie między pasami
+    mark('mark-lane-ow', ['all', ONEWAY, cls(['secondary', 'tertiary'])], 0, [6, 8]),
+    mark('mark-lane-ow-l', ['all', ONEWAY, cls(['primary', 'trunk'])], -ROAD_M.primary.ow / 6, [6, 8]),
+    mark('mark-lane-ow-r', ['all', ONEWAY, cls(['primary', 'trunk'])], ROAD_M.primary.ow / 6, [6, 8]),
+    mark('mark-lane-mw-l', ['all', ONEWAY, cls(['motorway'])], -ROAD_M.motorway.ow / 6, [6, 8]),
+    mark('mark-lane-mw-r', ['all', ONEWAY, cls(['motorway'])], ROAD_M.motorway.ow / 6, [6, 8]),
+    mark('mark-lane-tw-l', ['all', two, cls(['primary', 'trunk'])], -ROAD_M.primary.tw / 4, [6, 8]),
+    mark('mark-lane-tw-r', ['all', two, cls(['primary', 'trunk'])], ROAD_M.primary.tw / 4, [6, 8]),
+  );
   out.push({
     id: 'road-path', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 15,
     filter: cls(['path', 'pedestrian']),
