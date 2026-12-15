@@ -22,6 +22,13 @@ const ACCENTS = {
   yellow: { name: 'Lekkie opóźnienie', c: '#ffcc00', light: '#fff0a6' },
   red:    { name: 'Duże opóźnienie', c: '#ff453a', light: '#ffc0bb' },
 };
+// „3 t. 4” (PKP PLK) -> „peron 3, tor 4”
+function fmtTrack(t, cap) {
+  if (!t) return '';
+  const m = String(t).match(/^\s*(\w+)\s*t\.\s*(\w+)\s*$/);
+  const s = m ? `peron ${m[1]}, tor ${m[2]}` : `peron/tor ${t}`;
+  return cap ? s[0].toUpperCase() + s.slice(1) : s;
+}
 function delayLevel(min) { return min == null || min <= 1 ? 'green' : min <= 5 ? 'yellow' : 'red'; }
 
 const settings = {
@@ -1103,7 +1110,7 @@ function describe(s) {
       return {
         verb: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'}`,
         label: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'}`,
-        title: [s.track ? `Peron/tor ${s.track}` : '', s.headsign ? '→ ' + s.headsign : s.name].filter(Boolean).join(' · ') || 'Przystanek',
+        title: [s.track ? fmtTrack(s.track, true) : '', s.headsign ? '→ ' + s.headsign : s.name].filter(Boolean).join(' · ') || 'Przystanek',
         say: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'} ${s.line || ''}${s.headsign ? ', kierunek ' + s.headsign : ''}`,
         icon: VEH[s.veh]?.i || 'bus', badge: s.line || '', badgeColor: s.color,
       };
@@ -1268,7 +1275,7 @@ function updateNavButtons() {
 
 $('#btn-go').addEventListener('click', () => startNav(false));
 $('#btn-sim').addEventListener('click', () => startNav(true));
-$('#nav-end').addEventListener('click', stopNav);
+$('#nav-end').addEventListener('click', () => stopNav());
 $('#nav-voice').addEventListener('click', () => {
   settings.voice = !settings.voice; store.set('voice', settings.voice);
   if (!settings.voice) try { speechSynthesis.cancel(); } catch {}
@@ -1459,6 +1466,7 @@ function updateNavUi() {
   updateIsland(j);
   updateStatus();
   checkNotify(j);
+  if (typeof updateSpeed === 'function') updateSpeed();
 
   // Komunikaty głosowe
   if (step.type !== 'alight' && (step.type !== 'arrive' || distTo > 0)) {
@@ -1489,6 +1497,7 @@ function updateNavUi() {
     $('#nav-dist-u').textContent = '';
     if (!nav.announced.has('arrive')) {
       nav.announced.add('arrive'); speak('Jesteś u celu');
+      if (!nav.sim && typeof clearActive === 'function') clearActive();
       notify('Jesteś u celu', state.trip?.station || state.dest?.name || '');
     }
   }
@@ -2273,7 +2282,7 @@ function checkNotify(j) {
     if (step.type === 'board') {
       const m = n.sim ? simMinTo(step.at) : minsUntil(l.start);
       if (m <= 5) once('dep' + step.leg, `Odjazd za ${Math.max(0, m)} min · ${veh}`,
-        `${l.track ? 'Peron/tor ' + l.track + ' · ' : ''}${l.from.name} → ${l.headsign || l.to.name}`);
+        `${l.track ? fmtTrack(l.track, true) + ' · ' : ''}${l.from.name} → ${l.headsign || l.to.name}`);
     } else if (step.type === 'alight') {
       const dl = l.realtime && l.delayEnd > 0 ? ` (+${l.delayEnd} min)` : '';
       once('on' + step.leg, `Jedziesz: ${veh}`, `Wysiadasz: ${l.to.name} o ${fmtClock(l.end)}${dl}`);
@@ -2325,7 +2334,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '16';
+const APP_VERSION = '17';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

@@ -539,6 +539,7 @@ body.picking .planner, body.picking .fab-stack { display: none; }
 
 /* Plakietki linii */
 .line-badge {
+  white-space: nowrap; flex: none;
   display: inline-flex; align-items: center; gap: 3px;
   height: 26px; padding: 0 8px 0 6px; border-radius: 7px;
   background: var(--c); color: #fff;
@@ -694,6 +695,8 @@ body.planning .sheet.home { display: none; }
 .fav.add .fav-c svg { width: 36px; height: 36px; stroke-width: 2.6; }
 .fav-n { font-size: 15px; font-weight: 500; max-width: 78px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; }
 .fav-s { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.fav-s.tr { white-space: normal; text-align: center; line-height: 1.2; max-width: 84px; }
+.fav-s.tr b { color: var(--text); font-weight: 600; }
 .fav:active .fav-c { transform: scale(0.94); }
 
 .glass-card { border-radius: 24px; background: rgba(255, 255, 255, 0.1); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12); overflow: hidden; }
@@ -797,3 +800,71 @@ body:not(.planning) .planner { display: none; }
 .live-note { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .live-note.on { color: var(--accent); font-weight: 600; }
 .isl-tile.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+/* ---------- Dodatki: wznawianie, odjazdy, wyjście, bilety, prędkość, pogoda ---------- */
+.resume {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0 2px; padding: 14px 14px 12px 16px;
+  border-radius: 20px; background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.08));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.resume-t { flex: 1 1 100%; min-width: 0; display: flex; flex-direction: column; }
+.resume-t b { font-size: 16px; font-weight: 700; line-height: 1.25; }
+.resume-t small { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.resume .btn.small { margin: 0; height: 40px; padding: 0 14px; flex: 1; }
+.resume #resume-yes { flex: 2; }
+
+.h-live { font-size: 12px; font-weight: 600; color: #30d158; margin-left: auto; letter-spacing: 0; }
+.dep-row { gap: 10px; }
+.dep-row .line-badge { flex: none; min-width: 58px; justify-content: center; }
+.dep-row .ri-t b { font-size: 16px; }
+.dep-row .ri-t small { font-size: 13px; }
+.dep-t { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 14px; }
+.dep-t .tr-in b { font-size: 17px; }
+.dep-t small { color: var(--muted); font-size: 12px; }
+.dep-row.cancelled .ri-t b, .tr-card.cancelled .tr-times { text-decoration: line-through; opacity: 0.6; }
+
+.leave-card {
+  display: flex; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 12px 12px 12px 14px;
+  border-radius: 18px; background: var(--fill-2); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.lc-ic { font-size: 24px; flex: none; }
+.lc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lc-t b { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.lc-t small { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.leave-card .btn.small { margin: 0; height: 36px; padding: 0 14px; font-size: 14px; flex: none; }
+.leave-card .btn.on { background: var(--accent); color: var(--on-accent, #000); }
+.tr-meta .leave b { color: var(--text); }
+
+.warn-note { margin-top: 6px; padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: 600; color: #ff9f0a; background: rgba(255, 159, 10, 0.14); }
+.ticket-row { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.btn.ticket { height: 34px; padding: 0 14px; font-size: 14px; border-radius: 17px; background: var(--accent); color: var(--on-accent, #000); display: inline-flex; align-items: center; text-decoration: none; font-weight: 600; }
+.btn.ticket.alt { background: var(--fill); color: var(--text); }
+
+.dest-wx { margin-top: 6px; font-size: 14px; color: var(--muted); line-height: 1.35; }
+#isl-wx { display: block; margin-top: 2px; }
+#isl-wx:empty { display: none; }
+
+.shortcuts .row span { font-size: 15px; }
+.btn.mini { height: 32px; padding: 0 12px; font-size: 13px; border-radius: 16px; flex: none; }
+.fine.left { text-align: left; line-height: 1.45; }
+
+.speed-box {
+  position: absolute; left: 14px; bottom: calc(var(--safe-b) + 196px); z-index: 4;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+}
+.speed-limit {
+  width: 58px; height: 58px; border-radius: 50%; background: #fff; border: 6px solid #e3201b;
+  display: grid; place-items: center; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.speed-limit b { color: #111; font-size: 22px; font-weight: 800; letter-spacing: -0.04em; }
+.speed-now {
+  min-width: 58px; padding: 6px 8px; border-radius: 16px; text-align: center;
+  background: rgba(22, 22, 26, 0.86); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 6px 18px rgba(0, 0, 0, 0.4);
+  display: flex; flex-direction: column; line-height: 1;
+}
+.speed-now b { font-size: 22px; font-weight: 700; color: #fff; }
+.speed-now small { font-size: 11px; color: rgba(255, 255, 255, 0.6); margin-top: 3px; }
+.speed-box.over .speed-now { background: #e3201b; }
+.speed-box.over .speed-limit { animation: sl-pulse 1s ease-in-out infinite; }
+@keyframes sl-pulse { 50% { transform: scale(1.1); } }

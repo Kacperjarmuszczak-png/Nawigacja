@@ -74,8 +74,9 @@ function legCoords(l) {
 // „IC 56120/1 Słowacki (P84)” -> { code: 'IC 56120', name: 'Słowacki' }
 function shortLine(raw) {
   const t = String(raw || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
-  const m = t.match(/^([A-ZĄĆĘŁŃÓŚŹŻ]{1,4})\s?(\d{1,6})/);
-  if (m) return { code: `${m[1]} ${m[2]}`, name: t.slice(m[0].length).replace(/^[\/\d\s-]+/, '').trim() };
+  // „KW P 17141” – pomijamy dodatkowe oznaczenie kategorii przed numerem
+  const m = t.match(/^([A-ZĄĆĘŁŃÓŚŹŻ]{1,4})(?:\s[A-ZĄĆĘŁŃÓŚŹŻ]{1,2}(?=\s\d))?\s?(\d{1,6})/);
+  if (m) return { code: `${m[1]}${/^\S+\s/.test(t) ? ' ' : ''}${m[2]}`, name: t.slice(m[0].length).replace(/^[\/\d\s-]+/, '').trim() };
   if (t.length <= 8) return { code: t, name: '' };
   const w = t.split(' ');
   return { code: w[0].slice(0, 8), name: w.slice(1).join(' ') };
@@ -109,6 +110,9 @@ function parseItinerary(it) {
       delayEnd: Math.round((end - endSched) / 60000),
       tripId: l.tripId || null,
       track: (l.from && (l.from.track || l.from.scheduledTrack)) || '',
+      schedTrack: (l.from && l.from.scheduledTrack) || '',
+      cancelled: mk !== 'walk' && !!(l.cancelled || l.tripCancelled || (l.from && l.from.cancelled)),
+      agency: l.agencyName || '',
       lineName: sl.name,
       realtime: !!l.realTime,
       dur: (end - start) / 1000,
@@ -133,6 +137,7 @@ function finishItin(legs, it = {}) {
   const ride = legs.filter((l) => !l.walk);
   return {
     legs, start, end, station: it.station || null,
+    walkLead: ride[0] ? ride[0].start - start : 0, // ile przed odjazdem trzeba wyjść
     dur: (end - start) / 1000,
     transfers: Math.max(0, ride.length - 1),
     firstRide: ride[0] || null,
@@ -180,13 +185,18 @@ function tripDelay(it, now = Date.now()) {
   return worst;
 }
 
-/* ---------------- Opóźnienia na żywo w trakcie jazdy ---------------- */
+// Kiedy wyjść z domu: odjazd pierwszego pojazdu (z opóźnieniem) minus dojście
+function leaveTime(it) {
+  const fr = it.firstRide;
+  return fr ? new Date(fr.start.getTime() - (it.walkLead || 0)) : it.start;
+}
+
+/* ---------------- Opóźnienia na żywo ---------------- */
 
 const TRANSITOUS_TRIP = 'https://api.transitous.org/api/v1/trip';
 let rtTimer = null;
-async function refreshRealtime() {
-  const it = state.trip;
-  if (!it || !state.nav) return;
+async function refreshRealtime(it = state.trip) {
+  if (!it) return;
   const now = Date.now();
   for (const l of it.legs) {
     if (l.walk || !l.tripId || l.end < now - 60000) continue;
@@ -204,7 +214,14 @@ async function refreshRealtime() {
         if (t) obj.t = t;
       };
       const a = {}, b = {};
-      upd(a, byName.get(l.from.name), 'dep');
+      const fp = byName.get(l.from.name);
+      if (fp) {
+        if (fp.track) l.track = fp.track;
+        if (fp.scheduledTrack) l.schedTrack = fp.scheduledTrack;
+        if (fp.cancelled) l.cancelled = true;
+      }
+      if (tl.cancelled || tl.tripCancelled) l.cancelled = true;
+      upd(a, fp, 'dep');
       upd(b, byName.get(l.to.name), 'arr');
       if (a.t) l.start = a.t;
       if (b.t) l.end = b.t;
@@ -215,7 +232,7 @@ async function refreshRealtime() {
     } catch {}
   }
   it.end = it.legs[it.legs.length - 1].end;
-  if (state.route && state.route.mode === 'transit') state.route.endTime = it.end.getTime();
+  if (it === state.trip && state.nav && state.route && state.route.mode === 'transit') state.route.endTime = it.end.getTime();
   if (typeof updateStatus === 'function') updateStatus();
 }
 function startRealtime() { stopRealtime(); rtTimer = setInterval(refreshRealtime, 60000); setTimeout(refreshRealtime, 3000); }
@@ -324,12 +341,14 @@ function renderTransitList(list, walkOnly) {
   if (walkOnly) box.insertAdjacentHTML('beforeend', `<div class="note">Najszybciej będzie pieszo.</div>`);
   list.forEach((it, i) => {
     const b = document.createElement('button');
-    b.className = 'tr-card' + (i === 0 ? ' best' : '');
+    b.className = 'tr-card' + (i === 0 ? ' best' : '') + (it.legs.some((l) => l.cancelled) ? ' cancelled' : '');
     const fr = it.firstRide;
     const dep = fr ? fr.start : it.start;
-    const leave = minsUntil(it.start);
+    const lt = leaveTime(it), leave = minsUntil(lt);
     const td = tripDelay(it);
-    const delay = td != null ? `<span class="rt ${delayLevel(td)}">${td > 0 ? '+' + td + ' min' : 'na czas'}</span>` : `<span class="rt none">wg rozkładu</span>`;
+    const cancelled = it.legs.some((l) => l.cancelled);
+    const delay = cancelled ? `<span class="rt red">odwołany</span>`
+      : td != null ? `<span class="rt ${delayLevel(td)}">${td > 0 ? '+' + td + ' min' : 'na czas'}</span>` : `<span class="rt none">wg rozkładu</span>`;
     b.innerHTML = `
       <div class="tr-top">
         <span class="tr-in" data-t="${dep.getTime()}">${countdown(dep)}</span>
@@ -340,7 +359,7 @@ function renderTransitList(list, walkOnly) {
       <div class="tr-meta">
         ${fr ? `<span>z: <b>${escapeHtml(fr.from.name)}</b>${it.station ? ` → <b>${escapeHtml(it.station)}</b>` : ''}</span>` : '<span>Pieszo</span>'}
         <span>${it.transfers ? `${it.transfers} ${it.transfers === 1 ? 'przesiadka' : it.transfers < 5 ? 'przesiadki' : 'przesiadek'}` : 'bez przesiadek'}</span>
-        ${leave > 0 ? `<span>wyjdź za ${leave} min</span>` : ''}
+        ${leave > 0 && fr && it.walkLead > 60000 ? `<span class="leave">wyjdź o <b>${fmtClock(lt)}</b></span>` : ''}
         ${delay}
       </div>`;
     b.addEventListener('click', () => openTrip(it));
@@ -373,6 +392,8 @@ function openTrip(it) {
   updateStatus();
   $('#trip-chain').innerHTML = chainHtml(it);
   renderTimeline(it);
+  if (typeof renderLeaveCard === 'function') renderLeaveCard(it);
+  if (typeof showDestWeather === 'function') showDestWeather('#trip-wx', it.end, it);
   showSheet('#sheet-trip');
   $('#trip-scroll').scrollTop = 0;
   setTransitOnMap(it);
@@ -405,16 +426,19 @@ function renderTimeline(it) {
     const liveNote = l.realtime
       ? `<div class="live-note on">● Na żywo${Math.max(l.delay, l.delayEnd) > 0 ? ` · opóźnienie ${Math.max(l.delay, l.delayEnd)} min` : ' · na czas'}</div>`
       : `<div class="live-note">Godziny z rozkładu – przewoźnik nie podaje opóźnień na żywo</div>`;
+    const trackChg = l.track && l.schedTrack && l.track !== l.schedTrack;
     row('stop board', fmtClock(l.start) + delay, `
       <b>${escapeHtml(l.from.name)}</b>
       <div class="tl-line">${lineBadge(l, true)}<span>→ ${escapeHtml(l.headsign || l.to.name)}</span></div>
-      ${l.lineName || l.track ? `<div class="muted small">${[l.lineName, l.track ? 'tor/peron ' + l.track : ''].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}
-      ${liveNote}`, l.color);
+      ${l.lineName || l.track ? `<div class="muted small">${[l.lineName, fmtTrack(l.track)].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}
+      ${trackChg ? `<div class="warn-note">Zmiana: ${escapeHtml(fmtTrack(l.track))} (wg rozkładu ${escapeHtml(fmtTrack(l.schedTrack))})</div>` : ''}
+      ${l.cancelled ? `<div class="warn-note">Kurs odwołany – wybierz inne połączenie</div>` : liveNote}
+      ${typeof ticketLinks === 'function' ? ticketLinks(l) : ''}`, l.color);
     const n = l.stops.length + 1;
     const id = 'st' + i;
     row('ride', '', `
       <button class="tl-toggle" data-for="${id}">${n} ${plural(n, 'przystanek', 'przystanki', 'przystanków')} · ${Math.round(l.dur / 60)} min <span class="chev">›</span></button>
-      <div class="tl-stops" id="${id}" hidden>${l.stops.map((s) => `<div><span>${fmtClock(s.time)}</span>${escapeHtml(s.name)}</div>`).join('')}</div>`, l.color);
+      <div class="tl-stops" id="${id}" hidden>${l.stops.map((s) => { const lt = Math.round((s.time - s.sched) / 60000); return `<div><span${lt > 0 ? ` class="rt ${delayLevel(lt)}"` : ''}>${fmtClock(s.time)}</span>${escapeHtml(s.name)}</div>`; }).join('')}</div>`, l.color);
     const last = i === it.legs.length - 1;
     const dEnd = l.realtime && l.delayEnd > 0 ? ` <span class="rt ${delayLevel(l.delayEnd)}">+${l.delayEnd}</span>` : '';
     row('stop alight' + (last ? ' end' : ''), fmtClock(l.end) + dEnd, `<b>${escapeHtml(l.to.name)}</b><div class="muted small">${last && it.station ? 'Wysiądź · cel podróży' : 'Wysiądź'}</div>`, l.color);

@@ -42,12 +42,21 @@
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
       </button>
     </div>
+    <div class="resume" id="resume" hidden>
+      <div class="resume-t"><b id="resume-title">Kontynuować trasę?</b><small id="resume-sub"></small></div>
+      <button class="btn secondary small" id="resume-no">Nie</button>
+      <button class="btn primary small" id="resume-yes">Kontynuuj</button>
+    </div>
     <div class="home-body">
       <h3 class="h-title">Ulubione <span class="chev">›</span></h3>
       <div class="favs" id="favs"></div>
       <div id="home-recents-wrap">
         <h3 class="h-title">Ostatnie</h3>
         <div class="glass-card list" id="home-recents"></div>
+      </div>
+      <div id="home-deps-wrap" hidden>
+        <h3 class="h-title">Odjazdy w pobliżu <small class="h-live" id="home-deps-live"></small></h3>
+        <div class="glass-card list" id="home-deps"></div>
       </div>
     </div>
   </section>
@@ -129,9 +138,14 @@
     <div class="grabber"></div>
     <div class="route-head">
       <button class="round-btn back" id="trip-back" aria-label="Wróć"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6"/></svg></button>
-      <div class="route-titles"><h2 id="trip-title">—</h2><p class="muted" id="trip-sub"></p></div>
+      <div class="route-titles"><h2 id="trip-title">—</h2><p class="muted" id="trip-sub"></p><div class="dest-wx" id="trip-wx" hidden></div></div>
     </div>
     <div class="trip-scroll" id="trip-scroll">
+      <div class="leave-card" id="leave-card" hidden>
+        <span class="lc-ic">🚶</span>
+        <div class="lc-t"><b id="leave-t">Wyjdź o —</b><small id="leave-s"></small></div>
+        <button class="btn secondary small" id="leave-remind">Przypomnij</button>
+      </div>
       <div class="trip-chain" id="trip-chain"></div>
       <div class="timeline" id="trip-timeline"></div>
     </div>
@@ -156,6 +170,7 @@
     <div class="route-summary">
       <div class="route-time" id="route-time">—</div>
       <div class="muted" id="route-meta">Wyznaczam trasę…</div>
+      <div class="dest-wx" id="route-wx" hidden></div>
     </div>
     <div class="actions">
       <button class="btn secondary" id="btn-sim">Symulacja</button>
@@ -164,7 +179,7 @@
   </section>
 
   <!-- Ustawienia -->
-  <section class="sheet" id="sheet-settings" hidden>
+  <section class="sheet tall" id="sheet-settings" hidden>
     <div class="grabber"></div>
     <div class="route-head">
       <div class="route-titles"><h2>Ustawienia</h2></div>
@@ -190,6 +205,9 @@
       </label>
     </div>
     <p class="fine">Powiadomienia: odjazd, wysiadanie za 2 stacje, zmiana opóźnienia, przyjazd. Na iPhonie działają po dodaniu aplikacji do ekranu głównego i gdy jest otwarta (w trakcie nawigacji ekran nie gaśnie).</p>
+    <div class="group-title">Skróty i Siri</div>
+    <div class="group shortcuts" id="shortcuts"></div>
+    <p class="fine left">Jak dodać: skopiuj link → aplikacja <b>Skróty</b> → „+” → <b>Otwórz URL</b> → wklej link → nazwij skrót np. „Prowadź do domu”. Potem wystarczy powiedzieć: „Hej Siri, prowadź do domu” albo dodać skrót na ekran główny. Link zawiera współrzędne, więc działa także w Safari.</p>
     <p class="fine">Mapy © OpenStreetMap, CARTO. Trasy: OSRM. Wyszukiwanie: Nominatim.</p>
   </section>
 
@@ -232,7 +250,7 @@
       </button>
       <div class="isl-panel" id="isl-panel">
         <div class="isl-head">
-          <div class="isl-status"><i class="isl-dot"></i><div><b id="isl-status">Na czas</b><small id="isl-eta"></small></div></div>
+          <div class="isl-status"><i class="isl-dot"></i><div><b id="isl-status">Na czas</b><small id="isl-eta"></small><small id="isl-wx"></small></div></div>
           <button class="isl-close" id="isl-close" aria-label="Zwiń"><svg viewBox="0 0 24 24"><path d="m7 14 5-5 5 5"/></svg></button>
         </div>
         <div class="isl-grid">
@@ -248,6 +266,10 @@
       </div>
     </div>
 
+    <div class="speed-box" id="speed-box" hidden>
+      <div class="speed-limit" id="speed-limit" hidden><b id="speed-limit-v">50</b></div>
+      <div class="speed-now" id="speed-now"><b id="speed-now-v">0</b><small>km/h</small></div>
+    </div>
     <div class="nav-bottom">
       <div class="cur-street off" id="nav-current"></div>
       <div class="stats">
@@ -274,5 +296,6 @@
   <script src="js/mapstyle.js"></script>
   <script src="js/app.js"></script>
   <script src="js/transit.js"></script>
+  <script src="js/extras.js"></script>
 </body>
 </html>
