@@ -26,6 +26,18 @@ function modeKey(m) {
   return 'bus';
 }
 
+// Kierunek kursu. Niektórzy przewoźnicy (np. MZK Ostrów) wpisują tu sam numer wariantu, np. „1” –
+// wtedy bierzemy pętlę z kursu albo z nazwy „Kalisz- Ostrów Wlkp.”
+function headsignOf(x, fallback) {
+  const h = String(x.headsign || '').trim();
+  if (h.length > 2 && !/^\d+[a-z]?$/i.test(h)) return h;
+  if (x.tripTo && x.tripTo.name) return x.tripTo.name;
+  const ts = String(x.tripShortName || '');
+  const m = ts.split(/\s*[-–—]\s+|\s+[-–—]\s*/);
+  if (m.length > 1 && m[m.length - 1].length > 2) return m[m.length - 1];
+  return fallback || h;
+}
+
 function legColor(l, mk) {
   const c = String(l.routeColor || '').replace('#', '');
   if (/^[0-9a-f]{6}$/i.test(c) && !/^(ffffff|000000)$/i.test(c)) return '#' + c;
@@ -117,7 +129,7 @@ function parseItinerary(it) {
       realtime: !!l.realTime,
       dur: (end - start) / 1000,
       line: sl.code,
-      headsign: l.headsign || '',
+      headsign: headsignOf(l, l.to && l.to.name),
       color: legColor(l, mk),
       dist: l.distance || 0,
       stops: (l.intermediateStops || []).map((s) => ({

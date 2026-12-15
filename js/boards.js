@@ -158,7 +158,7 @@ function parseStopTime(st, arr) {
   const sl = shortLine(st.routeShortName || st.displayName || st.tripShortName || '');
   return {
     tripId: st.tripId, mode: mk, line: sl.code, lineName: sl.name, color: legColor(st, mk),
-    head: arr ? (st.tripFrom?.name || '') : (st.headsign || st.tripTo?.name || ''),
+    head: arr ? (st.tripFrom?.name || '') : headsignOf(st, ''),
     stop: pl.name || '', track: pl.track || '', schedTrack: pl.scheduledTrack || '',
     time: t, sched: sched || t, rt: !!st.realTime, cancelled: !!(st.cancelled || st.tripCancelled || pl.cancelled),
     agency: st.agencyName || '',

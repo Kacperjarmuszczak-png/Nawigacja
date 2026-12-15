@@ -170,7 +170,7 @@ async function showVehicle(id) {
   try {
     const d = await fetchTrip(id);
     const leg = (d.legs || []).find((l) => l.tripId === id) || (d.legs || [])[0];
-    const head = leg && (leg.headsign || leg.tripTo?.name || leg.to?.name);
+    const head = leg && headsignOf(leg, leg.to?.name);
     if (head && LIVE.sel === id) el.querySelector('.vp-head').textContent = '→ ' + head;
   } catch {}
 }

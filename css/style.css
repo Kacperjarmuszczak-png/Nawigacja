@@ -973,3 +973,5 @@ body:not(.planning) .planner { display: none; }
 .vp-h b { font-size: 15px; font-weight: 700; }
 .vp-r { font-size: 13px; color: var(--muted); margin-top: 6px; }
 .vp-r b { color: var(--text); font-weight: 600; }
+.fab-stack.squeezed { opacity: 0; pointer-events: none; transform: scale(0.85); }
+.fab-stack { transition: bottom 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s, transform 0.2s; }

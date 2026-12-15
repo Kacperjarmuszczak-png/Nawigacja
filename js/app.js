@@ -594,7 +594,17 @@ function updateSheetVar() {
   const v = visibleSheet();
   const h = v && v !== '#sheet-search' ? $(v).getBoundingClientRect().height : 0;
   document.documentElement.style.setProperty('--sheet-h', h + 'px');
+  // przyciski mapy nie mogą wjeżdżać na panel planowania ani na wyspę u góry
+  const fab = $('.fab-stack');
+  if (fab) {
+    const pl = document.body.classList.contains('planning') ? $('.planner') : null;
+    const pr = pl && pl.getBoundingClientRect();
+    const top = pr && pr.height ? pr.bottom : 60;
+    const sheetTop = innerHeight - h;
+    fab.classList.toggle('squeezed', sheetTop - top < fab.offsetHeight + 30);
+  }
 }
+addEventListener('resize', () => requestAnimationFrame(updateSheetVar));
 if ('ResizeObserver' in window) {
   const ro = new ResizeObserver(updateSheetVar);
   SHEETS.forEach((s) => ro.observe($(s)));
@@ -2352,7 +2362,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '22';
+const APP_VERSION = '23';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

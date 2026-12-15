@@ -183,7 +183,7 @@ async function renderNearby(force) {
         const mk = modeKey(st.mode);
         rows.push({
           mode: mk, color: legColor(st, mk), line: shortLine(st.routeShortName || st.displayName || st.tripShortName || '').code,
-          head: st.headsign || st.tripTo?.name || '', stop: pl.name || x.s.name, lat: pl.lat ?? x.s.lat, lon: pl.lon ?? x.s.lon,
+          head: headsignOf(st, ''), stop: pl.name || x.s.name, lat: pl.lat ?? x.s.lat, lon: pl.lon ?? x.s.lon,
           stopId: pl.stopId || x.s.stopId, parentId: pl.parentId || x.s.parentId || null, modes: x.s.modes || [],
           dep, sched: tdate(pl.scheduledDeparture) || dep, rt: !!st.realTime, track: pl.track || '',
           cancelled: !!(st.cancelled || st.tripCancelled),
