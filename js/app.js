@@ -18,14 +18,14 @@ const store = {
 
 const ACCENTS = {
   violet: { name: 'Fioletowy', c: '#7a66f5', light: '#cfc8ff' },
-  orange: { name: 'Pomarańczowy', c: '#ff5a1f', light: '#ffc2a3' },
+  orange: { name: 'Pomarańczowy', c: '#ff6a1a', light: '#ffc28a' },
   blue:   { name: 'Niebieski', c: '#0a84ff', light: '#b5d9ff' },
   green:  { name: 'Zielony', c: '#30d158', light: '#b9f5c8' },
   pink:   { name: 'Różowy', c: '#ff375f', light: '#ffc0cd' },
 };
 
 const settings = {
-  accent: store.get('accent', 'violet'),
+  accent: store.get('accent2', 'orange'),
   voice: store.get('voice', true),
   view: store.get('view2', 'map'),
 };
@@ -67,7 +67,7 @@ const state = {
 /* ---------------- Formatowanie ---------------- */
 
 function fmtDist(m) {
-  if (m < 1000) {
+  if (m < 995) {
     const r = m < 100 ? Math.max(0, Math.round(m / 5) * 5) : Math.round(m / 10) * 10;
     return { v: String(r), u: 'm', s: `${r} m` };
   }
@@ -1024,24 +1024,63 @@ function iconFor(s) {
   return ICONS[s.mod] ? s.mod : 'straight';
 }
 
+// Schemat ronda: wjazd od dołu, zjazdy w kierunku jazdy (przeciwnie do wskazówek zegara)
+function roundaboutSvg(route, j) {
+  const st = route.steps[j];
+  const next = route.steps[j + 1];
+  const entry = bearingAt(route, st.at - 25, st.at - 3);
+  const exitAt = next && next.type && next.type.startsWith('exit') ? next.at : st.at + 40;
+  const exitB = bearingAt(route, exitAt + 3, exitAt + 25);
+  let rel = (angDiff(entry, exitB) * 180) / Math.PI;        // + = w prawo
+  let travel = 180 - rel;                                   // kąt przejechany po rondzie
+  if (travel <= 15) travel += 360;
+  if (travel > 350) travel = 350;
+  const n = Math.max(1, st.exit || 1);
+  const c = 24, r = 10.5, R = 22;
+  const pt = (a, rad) => [c + rad * Math.sin((a * Math.PI) / 180), c - rad * Math.cos((a * Math.PI) / 180)];
+  let spokes = '';
+  for (let k = 1; k < n; k++) {
+    const a = 180 - (travel * k) / n;
+    const [x1, y1] = pt(a, r + 2), [x2, y2] = pt(a, R - 3);
+    spokes += `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}" class="rb-other"/>`;
+  }
+  const aEx = 180 - travel;
+  const [ex1, ey1] = pt(aEx, r), [ex2, ey2] = pt(aEx, R);
+  const [sx, sy] = pt(180, r);
+  const large = travel > 180 ? 1 : 0;
+  const head = (() => {
+    const a = (aEx * Math.PI) / 180, ux = Math.sin(a), uy = -Math.cos(a), px = -uy, py = ux;
+    const hx = ex2, hy = ey2, b = 5;
+    return `M${(hx - ux * b + px * b).toFixed(1)} ${(hy - uy * b + py * b).toFixed(1)}L${hx.toFixed(1)} ${hy.toFixed(1)}L${(hx - ux * b - px * b).toFixed(1)} ${(hy - uy * b - py * b).toFixed(1)}`;
+  })();
+  return `<svg viewBox="0 0 48 48" class="rb-svg">
+    <circle cx="${c}" cy="${c}" r="${r}" class="rb-ring"/>
+    ${spokes}
+    <path d="M${c} 46.5V${(c + r).toFixed(1)}A${r} ${r} 0 ${large} 0 ${ex1.toFixed(1)} ${ey1.toFixed(1)}L${ex2.toFixed(1)} ${ey2.toFixed(1)}" class="rb-path"/>
+    <path d="${head}" class="rb-path"/>
+    <text x="${c}" y="${c + 4.2}" class="rb-n">${n}</text>
+  </svg>`;
+}
+
 function describe(s) {
   const name = s.name || s.ref || '';
   let verb, joinW = false;
   switch (s.type) {
     case 'board':
       return {
+        verb: `Wsiądź · ${VEH[s.veh]?.n || 'Linia'} ${s.line || ''}`.trim(),
         label: `Wsiądź · ${VEH[s.veh]?.n || 'Linia'} ${s.line || ''}`.trim(),
         title: s.name || 'Przystanek',
         say: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'} ${s.line || ''}${s.headsign ? ', kierunek ' + s.headsign : ''}`,
         icon: VEH[s.veh]?.i || 'bus', badge: s.line || '', badgeColor: s.color,
       };
     case 'alight':
-      return { label: 'Wysiądź', title: s.name || 'Przystanek', say: `Wysiądź na przystanku ${s.name || ''}`, icon: 'alight', badge: s.line || '', badgeColor: s.color };
+      return { verb: 'Wysiądź', label: 'Wysiądź', title: s.name || 'Przystanek', say: `Wysiądź na przystanku ${s.name || ''}`, icon: 'alight', badge: s.line || '', badgeColor: s.color };
     case 'arrive':
-      return { label: 'Cel podróży', title: state.dest?.name || 'Cel', say: 'Jesteś u celu', icon: 'arrive' };
+      return { verb: 'Cel podróży', label: 'Cel podróży', title: state.dest?.name || 'Cel', say: 'Jesteś u celu', icon: 'arrive' };
     case 'depart':
       verb = 'Ruszaj'; joinW = !!name;
-      return { label: name ? 'Jedź ulicą' : 'Start', title: name || 'Ruszaj', say: name ? `Jedź ulicą ${name}` : 'Ruszaj', icon: 'straight' };
+      return { verb: name ? 'Jedź ulicą' : 'Ruszaj', label: name ? 'Jedź ulicą' : 'Start', title: name || 'Ruszaj', say: name ? `Jedź ulicą ${name}` : 'Ruszaj', icon: 'straight' };
     case 'roundabout':
     case 'rotary':
     case 'roundabout turn':
@@ -1070,8 +1109,11 @@ function describe(s) {
   }
   const badge = s.type === 'off ramp' ? 'ZJAZD'
     : (s.type === 'roundabout' || s.type === 'rotary' || s.type === 'roundabout turn') && s.exit ? `${s.exit}. ZJAZD` : '';
-  if (!name) return { label: 'Następny manewr', title: verb, say: verb, icon: iconFor(s), badge };
+  const isRb = s.type === 'roundabout' || s.type === 'rotary' || s.type === 'roundabout turn';
+  const short = isRb ? (s.exit ? 'Na rondzie' : 'Wjedź na rondo') : verb;
+  if (!name) return { verb: short, label: 'Następny manewr', title: isRb ? '' : verb, say: verb, icon: iconFor(s), badge };
   return {
+    verb: short,
     label: joinW ? `${verb} w` : verb,
     title: name,
     say: `${verb}, ${name}`,
@@ -1128,6 +1170,7 @@ function startNav(sim) {
   }
   const h0 = bearingAt(route, d0, d0 + 30);
   state.nav = {
+    pitch: 64, overviewUntil: 0, lastSlice: 0,
     sim, d: d0, est: d0, measured: d0, speed: 0,
     simMul: SIM_MULS[0], simSpeed: 0,
     camH: h0, arrowH: h0, idx: segIndex(route, d0),
@@ -1136,7 +1179,7 @@ function startNav(sim) {
   };
 
   document.body.classList.add('navigating');
-  if (!state.map && settings.view === 'map') settings.view = 'focus';
+  settings.view = state.map ? 'map' : 'focus';
   const nav = $('#nav');
   nav.hidden = false;
   nav.classList.remove('arrived');
@@ -1147,7 +1190,7 @@ function startNav(sim) {
   $('#nav-sim-speed').hidden = !sim;
   $('#nav-sim-speed').textContent = '1×';
   updateNavButtons();
-  if (settings.view === 'map') enterMapNav();
+  if (settings.view === 'map') { enterMapNav(); setNavTheme(true); }
   requestWake();
 
   const first = route.steps[0];
@@ -1164,6 +1207,8 @@ function stopNav() {
   try { speechSynthesis.cancel(); } catch {}
   try { wakeLock?.release(); } catch {}
   wakeLock = null;
+  setNavTheme(false);
+  if (state.route && state.route.mode !== 'transit') setRouteOnMap(state.route);
   if (state.map) {
     state.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     state.map.resize();
@@ -1179,7 +1224,8 @@ function enterMapNav() {
 
 function updateNavButtons() {
   $('#nav-voice').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff');
-  $('#nav-view').innerHTML = uiIcon(settings.view === 'map' ? 'focus' : 'map');
+  $('#nav-view').textContent = state.nav && state.nav.pitch < 10 ? '3D' : '2D';
+  $('#nav-view').hidden = !state.map;
 }
 
 $('#btn-go').addEventListener('click', () => startNav(false));
@@ -1192,12 +1238,17 @@ $('#nav-voice').addEventListener('click', () => {
   toast(settings.voice ? 'Głos włączony' : 'Głos wyciszony', 1400);
 });
 $('#nav-view').addEventListener('click', () => {
-  settings.view = settings.view === 'map' ? 'focus' : 'map';
-  store.set('view2', settings.view);
-  $('#set-view').value = settings.view;
-  $('#nav').classList.toggle('map-view', settings.view === 'map');
-  if (settings.view === 'map') { enterMapNav(); if (!state.map) toast('Mapa niedostępna'); }
+  const n = state.nav; if (!n) return;
+  n.pitch = n.pitch < 10 ? 64 : 0;
   updateNavButtons();
+});
+$('#nav-overview').addEventListener('click', () => {
+  const n = state.nav; if (!n || !state.map) return;
+  if (n.overviewUntil > performance.now()) { n.overviewUntil = 0; return; }
+  n.overviewUntil = performance.now() + 7000;
+  const route = state.route, b = new maplibregl.LngLatBounds();
+  for (let i = segIndex(route, n.d); i < route.coords.length; i++) b.extend(route.coords[i]);
+  state.map.fitBounds(b, { padding: { top: 60, bottom: 220, left: 50, right: 80 }, pitch: 0, bearing: 0, duration: 800, maxZoom: 16 });
 });
 $('#nav-sim-speed').addEventListener('click', () => {
   const n = state.nav; if (!n) return;
@@ -1306,38 +1357,32 @@ function updateNavUi() {
   if (j !== nav.stepIdx) {
     nav.stepIdx = j;
     const desc = describe(step);
-    $('#nav-street').textContent = desc.title;
+    const instr = desc.verb || desc.label;
+    $('#nav-instr').textContent = instr;
+    $('#nav-street').textContent = desc.title !== instr ? desc.title : '';
     $('#nav-badge').hidden = !desc.badge;
     $('#nav-badge').textContent = desc.badge || '';
     $('#nav-badge').style.background = desc.badgeColor || '';
-    const ps = j > 0 ? steps[j - 1] : null;
-    let cur = ps ? ps.name || ps.ref : '';
-    if (route.mode === 'transit') cur = ps && ps.type === 'board' ? `${VEH[ps.veh]?.n || ''} ${ps.line} → ${ps.headsign || ''}` : 'Pieszo';
-    $('#nav-current').hidden = !cur;
-    $('#nav-current').textContent = cur || '';
     const ic = $('#nav-icon');
-    ic.innerHTML = svgIcon(desc.icon);
+    const isRb = ['roundabout', 'rotary', 'roundabout turn'].includes(step.type);
+    ic.innerHTML = isRb ? roundaboutSvg(route, j) : svgIcon(desc.icon);
+    ic.classList.toggle('rb', isRb);
     ic.classList.remove('pop'); void ic.offsetWidth; ic.classList.add('pop');
     const next = steps[j + 1];
     if (next && next.at - step.at < 160 && step.type !== 'arrive') {
       $('#nav-then').hidden = false;
       $('#nav-then-icon').innerHTML = svgIcon(iconFor(next));
     } else $('#nav-then').hidden = true;
-    $('#nav-then-sep').hidden = $('#nav-then').hidden;
     const lb = $('#nav-lanes');
     if (step.lanes && route.mode === 'car') {
       lb.innerHTML = step.lanes.map((l) => `<span class="lane ${l.valid ? 'ok' : ''}">${svgIcon(laneIconKey(l, step))}</span>`).join('');
     } else lb.innerHTML = '';
   }
 
-  $('#nav-lanes').hidden = !($('#nav-lanes').innerHTML && distTo < 700);
+  $('#nav-lanes').hidden = !($('#nav-lanes').innerHTML && distTo < 1200);
   const dd = fmtDist(distTo);
   $('#nav-dist-v').textContent = dd.v;
   $('#nav-dist-u').textContent = dd.u;
-  const prog = clamp(d / route.total, 0, 1) * 100;
-  $('#nav-prog').style.width = prog + '%';
-  $('#nav-prog-dot').style.left = prog + '%';
-  $('#nav-speed-v').textContent = Math.round((nav.sim ? nav.simSpeed : nav.speed || 0) * 3.6);
 
   // Pozostały czas wg czasów odcinków
   let rem = 0;
@@ -1348,6 +1393,7 @@ function updateNavUi() {
   if (route.endTime && !nav.sim) rem = Math.max(0, (route.endTime - Date.now()) / 1000);
   if (step.type === 'alight' && step.stopsAt) {
     const left = step.stopsAt.filter((a) => a > d + 15).length;
+    $('#nav-instr').textContent = 'Wysiądź za';
     $('#nav-street').textContent = step.name;
     $('#nav-badge').hidden = false;
     $('#nav-dist-v').textContent = String(Math.max(1, left));
@@ -1388,6 +1434,59 @@ function updateNavUi() {
 
 /* ---------- Widok mapy 3D podczas jazdy ---------- */
 
+// Ciemny motyw mapy na czas jazdy (jak na ekranach nawigacji)
+const NAV_PAINT = {
+  background: ['background-color', '#111114'],
+  landuse: ['fill-color', '#16161a'],
+  landcover: ['fill-color', '#151a17'],
+  park: ['fill-color', '#151c18'],
+  water: ['fill-color', '#0e131b'],
+  building: ['fill-color', '#232328'],
+  'road-service': ['line-color', '#26262b'], 'road-minor': ['line-color', '#2b2b31'],
+  'road-secondary': ['line-color', '#34343b'], 'road-primary': ['line-color', '#3b3b43'], 'road-motorway': ['line-color', '#44444d'],
+  'street-name': ['text-color', '#8d8d96'], 'place-small': ['text-color', '#77777f'],
+  'buildings-3d': ['fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 12], 0, '#232329', 80, '#303038']],
+};
+const navSaved = {};
+function setNavTheme(on) {
+  const map = state.map;
+  if (!map || !state.mapReady) return;
+  for (const [id, [prop, val]] of Object.entries(NAV_PAINT)) {
+    if (!map.getLayer(id)) continue;
+    try {
+      if (on) { if (!(id in navSaved)) navSaved[id] = map.getPaintProperty(id, prop); map.setPaintProperty(id, prop, val); }
+      else if (id in navSaved) { map.setPaintProperty(id, prop, navSaved[id]); delete navSaved[id]; }
+    } catch {}
+  }
+  for (const id of ['poi', 'water-name', 'water-name-line', 'waterway-name']) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
+  }
+  // Szeroka, świecąca wstęga trasy
+  const W = on
+    ? { glow: [12, 18, 18, 70], line: [12, 7, 18, 30], core: [12, 2, 18, 7] }
+    : { glow: [12, 18, 18, 18], line: [12, 7, 18, 7], core: [12, 2, 18, 2] };
+  const zw = (a) => ['interpolate', ['exponential', 1.6], ['zoom'], ...a];
+  if (map.getLayer('route-glow')) {
+    map.setPaintProperty('route-glow', 'line-width', zw(W.glow));
+    map.setPaintProperty('route-glow', 'line-blur', on ? zw([12, 10, 18, 40]) : 12);
+    map.setPaintProperty('route-glow', 'line-opacity', on ? 0.6 : 0.55);
+    map.setPaintProperty('route-line', 'line-width', zw(W.line));
+    map.setPaintProperty('route-core', 'line-width', zw(W.core));
+    map.setPaintProperty('route-core', 'line-opacity', on ? 0.7 : 0.9);
+  }
+  if (map.getLayer('tr-line')) {
+    map.setPaintProperty('tr-line', 'line-width', on ? zw([12, 6, 18, 22]) : 6);
+    map.setPaintProperty('tr-glow', 'line-width', on ? zw([12, 16, 18, 56]) : 16);
+    map.setPaintProperty('tr-casing', 'line-width', on ? zw([12, 9, 18, 28]) : 10);
+  }
+}
+
+// Pozostała część trasy (przejechana znika)
+function routeAhead(route, d) {
+  const i = segIndex(route, d), p = pointAt(route, d);
+  return [route.fromXY(p.x, p.y), ...route.coords.slice(i + 1)];
+}
+
 function renderMapNav() {
   const nav = state.nav, route = state.route, map = state.map;
   if (!map) return;
@@ -1395,8 +1494,17 @@ function renderMapNav() {
   const ll = route.fromXY(p.x, p.y);
   const kmh = nav.speed * 3.6;
   const zoom = kmh > 90 ? 16.2 : kmh > 50 ? 16.8 : 17.4;
-  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: 64, zoom });
-  $('.puck-disc svg').style.transform = `rotate(${angDiff(nav.camH, nav.arrowH)}rad)`;
+  const now = performance.now();
+  if (route.mode !== 'transit' && now - nav.lastSlice > 250 && state.mapReady && map.getSource('route')) {
+    nav.lastSlice = now;
+    map.getSource('route').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeAhead(route, nav.d) } });
+  }
+  const over = nav.overviewUntil > now;
+  $('#nav').classList.toggle('overview', over);
+  if (over) return;
+  if (nav.overviewUntil) { nav.overviewUntil = 0; }
+  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: nav.pitch, zoom: nav.pitch < 10 ? zoom - 0.6 : zoom });
+  $('.puck-arrow').style.transform = `rotate(${angDiff(nav.camH, nav.arrowH)}rad)`;
 }
 
 /* ---------- Widok Fokus (świecąca trasa na ciemnym tle) ---------- */
@@ -1617,7 +1725,7 @@ function renderSwatches() {
     b.style.color = a.c;
     b.setAttribute('aria-label', a.name);
     b.addEventListener('click', () => {
-      settings.accent = k; store.set('accent', k);
+      settings.accent = k; store.set('accent2', k);
       applyAccent(); renderSwatches();
     });
     box.appendChild(b);
@@ -1630,12 +1738,10 @@ $('#btn-settings').addEventListener('click', () => {
   sheetBeforeSettings = visibleSheet() === '#sheet-settings' ? null : visibleSheet();
   renderSwatches();
   $('#set-voice').checked = settings.voice;
-  $('#set-view').value = settings.view;
   showSheet('#sheet-settings');
 });
 $('#settings-close').addEventListener('click', () => showSheet(sheetBeforeSettings));
 $('#set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; store.set('voice', settings.voice); });
-$('#set-view').addEventListener('change', (e) => { settings.view = e.target.value; store.set('view2', settings.view); });
 
 $('#btn-locate').addEventListener('click', () => {
   startGeo();
