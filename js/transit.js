@@ -65,6 +65,17 @@ function legCoords(l) {
   return pts;
 }
 
+// „IC 56120/1 Słowacki (P84)” -> { code: 'IC 56120', name: 'Słowacki' }
+function shortLine(raw) {
+  const t = String(raw || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const m = t.match(/^([A-ZĄĆĘŁŃÓŚŹŻ]{1,4})\s?(\d{1,6})/);
+  if (m) return { code: `${m[1]} ${m[2]}`, name: t.slice(m[0].length).replace(/^[\/\d\s-]+/, '').trim() };
+  if (t.length <= 8) return { code: t, name: '' };
+  const w = t.split(' ');
+  return { code: w[0].slice(0, 8), name: w.slice(1).join(' ') };
+}
+const tdate = (...v) => { for (const x of v) if (x) return new Date(x); return null; };
+
 function parseItinerary(it) {
   const legs = (it.legs || []).map((l, i, all) => {
     const mk = modeKey(l.mode);
@@ -79,38 +90,123 @@ function parseItinerary(it) {
     };
     const start = new Date(l.startTime || l.from.departure);
     const end = new Date(l.endTime || l.to.arrival);
-    const sched = l.scheduledStartTime ? new Date(l.scheduledStartTime) : start;
+    const sched = tdate(l.scheduledStartTime, l.from.scheduledDeparture) || start;
+    const endSched = tdate(l.scheduledEndTime, l.to.scheduledArrival) || end;
+    const sl = shortLine(l.routeShortName || l.displayName || l.tripShortName || l.routeLongName || '');
     return {
       mode: mk,
       walk: mk === 'walk',
       from: { name: placeName(l.from, false), lat: l.from.lat, lon: l.from.lon },
       to: { name: placeName(l.to, true), lat: l.to.lat, lon: l.to.lon },
-      start, end,
+      start, end, sched, endSched,
       delay: Math.round((start - sched) / 60000),
+      delayEnd: Math.round((end - endSched) / 60000),
+      tripId: l.tripId || null,
+      track: (l.from && (l.from.track || l.from.scheduledTrack)) || '',
+      lineName: sl.name,
       realtime: !!l.realTime,
       dur: (end - start) / 1000,
-      line: l.routeShortName || l.displayName || l.tripShortName || l.routeLongName || '',
+      line: sl.code,
       headsign: l.headsign || '',
       color: legColor(l, mk),
       dist: l.distance || 0,
       stops: (l.intermediateStops || []).map((s) => ({
         name: s.name, lat: s.lat, lon: s.lon,
         time: new Date(s.arrival || s.departure || s.scheduledArrival || start),
+        sched: tdate(s.scheduledArrival, s.scheduledDeparture, s.arrival, s.departure) || start,
       })),
       coords: legCoords(l),
     };
   });
+  return finishItin(legs, it);
+}
+
+function finishItin(legs, it = {}) {
   const start = legs.length ? legs[0].start : new Date(it.startTime);
   const end = legs.length ? legs[legs.length - 1].end : new Date(it.endTime);
   const ride = legs.filter((l) => !l.walk);
   return {
-    legs, start, end,
+    legs, start, end, station: it.station || null,
     dur: (end - start) / 1000,
     transfers: Math.max(0, ride.length - 1),
     firstRide: ride[0] || null,
     realtime: ride.some((l) => l.realtime),
   };
 }
+
+/* ---------------- Cel = miasto -> jego dworzec ---------------- */
+
+// Gdy celem jest miasto (a nie konkretny adres), kończymy podróż na stacji w tym mieście,
+// bez zbędnych przesiadek do „środka” miasta.
+function snapToStation(it, dest, from) {
+  const R = Math.min(10000, Math.max(1500, 0.4 * haversine(from, dest)));
+  const k = it.legs.findIndex((l) => !l.walk && haversine(l.to, dest) < R);
+  if (k < 0) return it;
+  const legs = it.legs.slice(0, k + 1);
+  return finishItin(legs, { station: legs[k].to.name });
+}
+function dedupeItins(list) {
+  const best = new Map();
+  for (const it of list) {
+    const key = it.legs.filter((l) => !l.walk).map((l) => l.line + '@' + l.start.getTime()).join('|') || 'walk' + it.start.getTime();
+    const b = best.get(key);
+    if (!b || it.end < b.end) best.set(key, it);
+  }
+  return [...best.values()].sort((a, b) => (state.arriveBy ? b.end - a.end : a.start - b.start));
+}
+
+// Opóźnienie podróży (min) – najgorsze z odcinków, które jeszcze przed nami
+function tripDelay(it, now = Date.now()) {
+  if (!it) return null;
+  let worst = null;
+  for (const l of it.legs) {
+    if (l.walk || !l.realtime || l.end < now - 60000) continue;
+    const d = l.start > now ? Math.max(l.delay, l.delayEnd) : l.delayEnd;
+    worst = worst == null ? d : Math.max(worst, d);
+  }
+  return worst;
+}
+
+/* ---------------- Opóźnienia na żywo w trakcie jazdy ---------------- */
+
+const TRANSITOUS_TRIP = 'https://api.transitous.org/api/v1/trip';
+let rtTimer = null;
+async function refreshRealtime() {
+  const it = state.trip;
+  if (!it || !state.nav) return;
+  const now = Date.now();
+  for (const l of it.legs) {
+    if (l.walk || !l.tripId || l.end < now - 60000) continue;
+    try {
+      const r = await fetch(`${TRANSITOUS_TRIP}?${new URLSearchParams({ tripId: l.tripId })}`);
+      if (!r.ok) continue;
+      const data = await r.json();
+      const tl = (data.legs || []).find((x) => x.tripId === l.tripId) || (data.legs || [])[0];
+      if (!tl) continue;
+      const places = [tl.from, ...(tl.intermediateStops || []), tl.to].filter(Boolean);
+      const byName = new Map(places.map((p) => [p.name, p]));
+      const upd = (obj, p, kind) => {
+        if (!p) return;
+        const t = tdate(kind === 'dep' ? p.departure : p.arrival, p.arrival, p.departure);
+        if (t) obj.t = t;
+      };
+      const a = {}, b = {};
+      upd(a, byName.get(l.from.name), 'dep');
+      upd(b, byName.get(l.to.name), 'arr');
+      if (a.t) l.start = a.t;
+      if (b.t) l.end = b.t;
+      l.stops.forEach((s) => { const p = byName.get(s.name); const t = p && tdate(p.arrival, p.departure); if (t) s.time = t; });
+      l.delay = Math.round((l.start - l.sched) / 60000);
+      l.delayEnd = Math.round((l.end - l.endSched) / 60000);
+      l.realtime = l.realtime || !!tl.realTime;
+    } catch {}
+  }
+  it.end = it.legs[it.legs.length - 1].end;
+  if (state.route && state.route.mode === 'transit') state.route.endTime = it.end.getTime();
+  if (typeof updateStatus === 'function') updateStatus();
+}
+function startRealtime() { stopRealtime(); rtTimer = setInterval(refreshRealtime, 60000); setTimeout(refreshRealtime, 3000); }
+function stopRealtime() { if (rtTimer) clearInterval(rtTimer); rtTimer = null; }
 
 /* ---------------- Pobieranie ---------------- */
 
@@ -129,8 +225,9 @@ async function fetchTransit(time) {
   const r = await fetch(`${TRANSITOUS}?${p}`);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const data = await r.json();
-  const list = (data.itineraries || []).map(parseItinerary).filter((i) => i.legs.length);
+  let list = (data.itineraries || []).map(parseItinerary).filter((i) => i.legs.length);
   const direct = (data.direct || []).map(parseItinerary).filter((i) => i.legs.length);
+  if (to.settle) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
   return { list, direct };
 }
 
@@ -218,7 +315,8 @@ function renderTransitList(list, walkOnly) {
     const fr = it.firstRide;
     const dep = fr ? fr.start : it.start;
     const leave = minsUntil(it.start);
-    const delay = fr && fr.realtime ? (fr.delay > 0 ? `<span class="rt late">+${fr.delay} min</span>` : `<span class="rt">na czas</span>`) : '';
+    const td = tripDelay(it);
+    const delay = td != null ? `<span class="rt ${delayLevel(td)}">${td > 0 ? '+' + td + ' min' : 'na czas'}</span>` : '';
     b.innerHTML = `
       <div class="tr-top">
         <span class="tr-in" data-t="${dep.getTime()}">${countdown(dep)}</span>
@@ -227,7 +325,7 @@ function renderTransitList(list, walkOnly) {
       </div>
       <div class="tr-chain">${chainHtml(it)}</div>
       <div class="tr-meta">
-        ${fr ? `<span>z: <b>${escapeHtml(fr.from.name)}</b></span>` : '<span>Pieszo</span>'}
+        ${fr ? `<span>z: <b>${escapeHtml(fr.from.name)}</b>${it.station ? ` → <b>${escapeHtml(it.station)}</b>` : ''}</span>` : '<span>Pieszo</span>'}
         <span>${it.transfers ? `${it.transfers} ${it.transfers === 1 ? 'przesiadka' : it.transfers < 5 ? 'przesiadki' : 'przesiadek'}` : 'bez przesiadek'}</span>
         ${leave > 0 ? `<span>wyjdź za ${leave} min</span>` : ''}
         ${delay}
@@ -256,7 +354,10 @@ $('#tr-close').addEventListener('click', closeTrip);
 function openTrip(it) {
   state.trip = it;
   $('#trip-title').textContent = `${fmtClock(it.start)} → ${fmtClock(it.end)}`;
-  $('#trip-sub').textContent = `${Math.round(it.dur / 60)} min · ${it.transfers ? it.transfers + ' przes.' : 'bez przesiadek'} · ${state.dest ? state.dest.name : ''}`;
+  const fr = it.firstRide;
+  const route = it.station && fr ? `${fr.from.name} → ${it.station}` : state.dest ? state.dest.name : '';
+  $('#trip-sub').textContent = `${Math.round(it.dur / 60)} min · ${it.transfers ? it.transfers + ' przes.' : 'bez przesiadek'} · ${route}`;
+  updateStatus();
   $('#trip-chain').innerHTML = chainHtml(it);
   renderTimeline(it);
   showSheet('#sheet-trip');
@@ -287,17 +388,19 @@ function renderTimeline(it) {
       row('place' + (i === it.legs.length - 1 ? ' end' : ''), fmtClock(l.end), `<b>${escapeHtml(l.to.name)}</b>`, MODE_COLORS.walk);
       return;
     }
-    const delay = l.realtime ? (l.delay > 0 ? ` <span class="rt late">+${l.delay}</span>` : ' <span class="rt">●</span>') : '';
+    const delay = l.realtime ? ` <span class="rt ${delayLevel(l.delay)}">${l.delay > 0 ? '+' + l.delay : '●'}</span>` : '';
     row('stop board', fmtClock(l.start) + delay, `
       <b>${escapeHtml(l.from.name)}</b>
-      <div class="tl-line">${lineBadge(l, true)}<span>→ ${escapeHtml(l.headsign || l.to.name)}</span></div>`, l.color);
+      <div class="tl-line">${lineBadge(l, true)}<span>→ ${escapeHtml(l.headsign || l.to.name)}</span></div>
+      ${l.lineName || l.track ? `<div class="muted small">${[l.lineName, l.track ? 'tor/peron ' + l.track : ''].filter(Boolean).map(escapeHtml).join(' · ')}</div>` : ''}`, l.color);
     const n = l.stops.length + 1;
     const id = 'st' + i;
     row('ride', '', `
       <button class="tl-toggle" data-for="${id}">${n} ${plural(n, 'przystanek', 'przystanki', 'przystanków')} · ${Math.round(l.dur / 60)} min <span class="chev">›</span></button>
       <div class="tl-stops" id="${id}" hidden>${l.stops.map((s) => `<div><span>${fmtClock(s.time)}</span>${escapeHtml(s.name)}</div>`).join('')}</div>`, l.color);
     const last = i === it.legs.length - 1;
-    row('stop alight' + (last ? ' end' : ''), fmtClock(l.end), `<b>${escapeHtml(l.to.name)}</b><div class="muted small">Wysiądź</div>`, l.color);
+    const dEnd = l.realtime && l.delayEnd > 0 ? ` <span class="rt ${delayLevel(l.delayEnd)}">+${l.delayEnd}</span>` : '';
+    row('stop alight' + (last ? ' end' : ''), fmtClock(l.end) + dEnd, `<b>${escapeHtml(l.to.name)}</b><div class="muted small">${last && it.station ? 'Wysiądź · cel podróży' : 'Wysiądź'}</div>`, l.color);
   });
 
   tl.innerHTML = rows.join('');
@@ -310,6 +413,7 @@ function renderTimeline(it) {
 
 $('#trip-back').addEventListener('click', () => {
   state.trip = null;
+  updateStatus();
   showSheet('#sheet-transit');
   if (lastItins[0]) setTransitOnMap(lastItins[0]);
 });
@@ -416,11 +520,11 @@ function buildTransitRoute(it) {
     if (l.walk) return;
     const g = bounds[i];
     steps.push({
-      type: 'board', at: g.a, name: l.from.name, line: l.line, headsign: l.headsign,
+      type: 'board', at: g.a, name: l.from.name, line: l.line, headsign: l.headsign, lineName: l.lineName, track: l.track, leg: i,
       veh: l.mode, color: l.color, dur: l.dur, speed: Math.max(2, (g.b - g.a) / Math.max(30, l.dur)),
     });
     steps.push({
-      type: 'alight', at: g.b, name: l.to.name, line: l.line, veh: l.mode, color: l.color,
+      type: 'alight', at: g.b, name: l.to.name, line: l.line, veh: l.mode, color: l.color, leg: i, final: i === it.legs.length - 1 || it.legs.slice(i + 1).every((x) => x.walk),
       stopsAt: g.stops.concat(g.b), dur: 0,
     });
   });
@@ -451,4 +555,5 @@ function startTransitNav(sim) {
   setRouteOnMap(null);
   setTransitOnMap(it);
   startNav(sim);
+  if (!sim) startRealtime();
 }

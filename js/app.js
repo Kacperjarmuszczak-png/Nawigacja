@@ -16,20 +16,19 @@ const store = {
   set(k, v) { try { localStorage.setItem('nav.' + k, JSON.stringify(v)); } catch {} },
 };
 
+// Kolor aplikacji = punktualność: zielony (na czas), żółty (lekkie opóźnienie), czerwony (duże)
 const ACCENTS = {
-  violet: { name: 'Fioletowy', c: '#7a66f5', light: '#cfc8ff' },
-  orange: { name: 'Pomarańczowy', c: '#ff6a1a', light: '#ffc28a' },
-  blue:   { name: 'Niebieski', c: '#0a84ff', light: '#b5d9ff' },
-  green:  { name: 'Zielony', c: '#30d158', light: '#b9f5c8' },
-  pink:   { name: 'Różowy', c: '#ff375f', light: '#ffc0cd' },
+  green:  { name: 'Na czas', c: '#30d158', light: '#b9f5c8' },
+  yellow: { name: 'Lekkie opóźnienie', c: '#ffcc00', light: '#fff0a6' },
+  red:    { name: 'Duże opóźnienie', c: '#ff453a', light: '#ffc0bb' },
 };
+function delayLevel(min) { return min == null || min <= 1 ? 'green' : min <= 5 ? 'yellow' : 'red'; }
 
 const settings = {
-  accent: store.get('accent2', 'orange'),
+  accent: 'green',
   voice: store.get('voice', true),
   view: store.get('view2', 'map'),
 };
-if (!ACCENTS[settings.accent]) settings.accent = 'violet';
 const accent = () => ACCENTS[settings.accent];
 
 const ROUTERS = {
@@ -441,13 +440,17 @@ function fromNominatim(r) {
   const street = [a.road, a.house_number].filter(Boolean).join(' ');
   let sub = [street !== name ? street : '', city].filter(Boolean).join(', ');
   if (!sub) sub = parts.slice(1, 3).join(', ');
-  return { name, sub, lat: +r.lat, lon: +r.lon };
+  // miasto/miejscowość (nie konkretny adres) – komunikacja kończy się wtedy na dworcu
+  const settle = ['city', 'town', 'village', 'municipality', 'hamlet'].includes(r.addresstype)
+    || (r.category === 'place' || r.class === 'place') && ['city', 'town', 'village', 'hamlet'].includes(r.type)
+    || (r.type === 'administrative' && !a.road);
+  return { name, sub, lat: +r.lat, lon: +r.lon, settle: !!settle };
 }
 
 function getRecents() { return store.get('recents', []); }
 function addRecent(p) {
   const list = getRecents().filter((r) => !(Math.abs(r.lat - p.lat) < 1e-5 && Math.abs(r.lon - p.lon) < 1e-5));
-  list.unshift({ name: p.name, sub: p.sub, lat: p.lat, lon: p.lon });
+  list.unshift({ name: p.name, sub: p.sub, lat: p.lat, lon: p.lon, settle: !!p.settle });
   store.set('recents', list.slice(0, 8));
 }
 
@@ -1094,16 +1097,16 @@ function describe(s) {
   switch (s.type) {
     case 'board':
       return {
-        verb: `Wsiądź · ${VEH[s.veh]?.n || 'Linia'} ${s.line || ''}`.trim(),
-        label: `Wsiądź · ${VEH[s.veh]?.n || 'Linia'} ${s.line || ''}`.trim(),
-        title: s.name || 'Przystanek',
+        verb: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'}`,
+        label: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'}`,
+        title: [s.track ? `Peron/tor ${s.track}` : '', s.headsign ? '→ ' + s.headsign : s.name].filter(Boolean).join(' · ') || 'Przystanek',
         say: `Wsiądź do ${VEH[s.veh]?.d || 'pojazdu'} ${s.line || ''}${s.headsign ? ', kierunek ' + s.headsign : ''}`,
         icon: VEH[s.veh]?.i || 'bus', badge: s.line || '', badgeColor: s.color,
       };
     case 'alight':
       return { verb: 'Wysiądź', label: 'Wysiądź', title: s.name || 'Przystanek', say: `Wysiądź na przystanku ${s.name || ''}`, icon: 'alight', badge: s.line || '', badgeColor: s.color };
     case 'arrive':
-      return { verb: 'Cel podróży', label: 'Cel podróży', title: state.dest?.name || 'Cel', say: 'Jesteś u celu', icon: 'arrive' };
+      return { verb: 'Cel podróży', label: 'Cel podróży', title: state.trip?.station || state.dest?.name || 'Cel', say: 'Jesteś u celu', icon: 'arrive' };
     case 'depart':
       verb = 'Ruszaj'; joinW = !!name;
       return { verb: name ? 'Jedź ulicą' : 'Ruszaj', label: name ? 'Jedź ulicą' : 'Start', title: name || 'Ruszaj', say: name ? `Jedź ulicą ${name}` : 'Ruszaj', icon: 'straight' };
@@ -1214,7 +1217,7 @@ function startNav(sim) {
   $('#planner').hidden = true;
   showSheet(null);
   $('#nav-sim-speed').hidden = !sim;
-  $('#nav-sim-speed').textContent = '1×';
+  $('#nav-sim-speed .ic').textContent = '1×';
   updateNavButtons();
   if (settings.view === 'map') { enterMapNav(); setNavTheme(true); }
   requestWake();
@@ -1226,6 +1229,9 @@ function startNav(sim) {
 
 function stopNav() {
   state.nav = null;
+  if (typeof stopRealtime === 'function') stopRealtime();
+  setIsland(false);
+  setTimeout(updateStatus, 0);
   document.body.classList.remove('navigating');
   $('#nav').hidden = true;
   $('#fabs').hidden = false;
@@ -1250,8 +1256,9 @@ function enterMapNav() {
 }
 
 function updateNavButtons() {
-  $('#nav-voice').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff');
-  $('#nav-view').textContent = state.nav && state.nav.pitch < 10 ? '3D' : '2D';
+  $('#nav-voice .ic').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff');
+  $('#nav-voice small').textContent = settings.voice ? 'Głos' : 'Wyciszony';
+  $('#nav-view .ic').textContent = state.nav && state.nav.pitch < 10 ? '3D' : '2D';
   $('#nav-view').hidden = !state.map;
 }
 
@@ -1281,7 +1288,7 @@ $('#nav-sim-speed').addEventListener('click', () => {
   const n = state.nav; if (!n) return;
   const i = (SIM_MULS.indexOf(n.simMul) + 1) % SIM_MULS.length;
   n.simMul = SIM_MULS[i];
-  $('#nav-sim-speed').textContent = n.simMul + '×';
+  $('#nav-sim-speed .ic').textContent = n.simMul + '×';
 });
 
 function onNavFix() {
@@ -1414,7 +1421,7 @@ function updateNavUi() {
   if (route.mode === 'transit') {
     curTxt = prev && prev.type === 'board'
       ? `${VEH[prev.veh]?.n || 'Linia'} ${prev.line || ''}${prev.headsign ? ' → ' + prev.headsign : ''}`
-      : 'Pieszo';
+      : step.type === 'board' ? `Pieszo → ${step.name}` : 'Pieszo do celu';
   } else curTxt = (prev && prev.name) || '';
   if (cur.textContent !== curTxt) cur.textContent = curTxt;
   cur.classList.toggle('off', !curTxt || nav.arrived);
@@ -1439,9 +1446,14 @@ function updateNavUi() {
     if (left === 1 && !nav.announced.has(j + ':last')) { nav.announced.add(j + ':last'); speak(`Następny przystanek: ${step.name}. Przygotuj się do wysiadania.`); }
   }
   const rt = fmtDur(rem), rd = fmtDist(remaining);
-  $('#nav-eta').textContent = fmtClock(new Date(Date.now() + rem * 1000));
+  const etaMs = Date.now() + rem * 1000;
+  if (!nav.sim && route.mode !== 'transit') { if (!nav.eta0) nav.eta0 = etaMs; nav.etaNow = etaMs; }
+  $('#nav-eta').textContent = fmtClock(new Date(etaMs));
   $('#nav-rtime').textContent = rt.v; $('#nav-rtime-u').textContent = rt.u;
   $('#nav-rdist').textContent = rd.v; $('#nav-rdist-u').textContent = rd.u;
+
+  updateIsland(j);
+  updateStatus();
 
   // Komunikaty głosowe
   if (step.type !== 'alight' && (step.type !== 'arrive' || distTo > 0)) {
@@ -1525,6 +1537,8 @@ function setNavTheme(on) {
     map.setPaintProperty('tr-line', 'line-width', on ? zw([12, 6, 18, 22]) : 6);
     map.setPaintProperty('tr-glow', 'line-width', on ? zw([12, 16, 18, 56]) : 16);
     map.setPaintProperty('tr-casing', 'line-width', on ? zw([12, 9, 18, 28]) : 10);
+    map.setPaintProperty('tr-walk', 'line-width', on ? zw([12, 5, 18, 11]) : 3.5);
+    map.setPaintProperty('tr-walk', 'line-color', on ? '#ffffff' : '#c7c7d1');
   }
 }
 
@@ -2077,28 +2091,136 @@ function renderFocus() {
 
 /* ---------------- Ustawienia ---------------- */
 
-function renderSwatches() {
-  const box = $('#swatches');
-  box.innerHTML = '';
-  for (const [k, a] of Object.entries(ACCENTS)) {
-    const b = document.createElement('button');
-    b.className = 'swatch' + (k === settings.accent ? ' active' : '');
-    b.style.background = `radial-gradient(circle at 50% 120%, ${a.light}, ${a.c} 60%)`;
-    b.style.color = a.c;
-    b.setAttribute('aria-label', a.name);
-    b.addEventListener('click', () => {
-      settings.accent = k; store.set('accent2', k);
-      applyAccent(); renderSwatches();
+/* ---------------- Status punktualności (kolor aplikacji) ---------------- */
+
+function currentDelay() {
+  const n = state.nav;
+  if (n && state.route && state.route.mode === 'transit') return tripDelay(state.trip);
+  if (n) return n.eta0 && n.etaNow ? Math.round((n.etaNow - n.eta0) / 60000) : null;
+  return state.trip ? tripDelay(state.trip) : null;
+}
+function updateStatus() {
+  const lv = delayLevel(currentDelay());
+  if (lv !== settings.accent) { settings.accent = lv; applyAccent(); }
+}
+setInterval(updateStatus, 5000);
+
+/* ---------------- Wyspa (wszystkie funkcje w jednym miejscu) ---------------- */
+
+const island = $('#island');
+function setIsland(open) {
+  island.classList.toggle('open', open);
+  if (open) renderIslandList(true);
+}
+$('#isl-pill').addEventListener('click', () => setIsland(true));
+$('#isl-close').addEventListener('click', () => setIsland(false));
+$('#nav').addEventListener('pointerdown', (e) => {
+  if (island.classList.contains('open') && !island.contains(e.target)) setIsland(false);
+});
+$('#nav-share').addEventListener('click', async () => {
+  const eta = $('#nav-eta').textContent;
+  const where = state.trip?.station || state.dest?.name || 'na miejscu';
+  const text = `Będę ${where === 'na miejscu' ? 'na miejscu' : 'w: ' + where} o ${eta}.`;
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else { await navigator.clipboard.writeText(text); toast('Skopiowano: ' + text); }
+  } catch {}
+});
+
+const fmtIn = (m) => (m == null ? '' : m <= 0 ? 'teraz' : m < 60 ? `za ${m} min` : `za ${Math.floor(m / 60)} h ${m % 60} min`);
+
+// Minuty do punktu trasy (w symulacji z prędkości odcinków, w realu z rozkładu na żywo)
+function simMinTo(at) {
+  const n = state.nav, steps = state.route.steps;
+  let t = 0, d = n.d;
+  for (let k = 0; k < steps.length - 1 && d < at; k++) {
+    const a = steps[k].at, b = steps[k + 1].at;
+    if (b <= d) continue;
+    t += (Math.min(b, at) - Math.max(a, d)) / (steps[k].speed || 1.4);
+    d = Math.min(b, at);
+  }
+  return Math.round(t / 60 / (n.simMul || 1));
+}
+
+function delayText(d) { return d == null ? '' : d <= 0 ? 'na czas' : `+${d} min`; }
+
+function updateIsland(j) {
+  const n = state.nav, route = state.route, steps = route.steps, step = steps[j];
+  const d = currentDelay();
+  let text;
+  if (route.mode === 'transit' && state.trip) {
+    const l = step.leg != null ? state.trip.legs[step.leg] : null;
+    if (step.type === 'board' && l) {
+      const m = n.sim ? simMinTo(step.at) : minsUntil(l.start);
+      text = `${VEH[l.mode]?.n || 'Odjazd'} ${l.line} · ${fmtIn(m)}`;
+    } else if (step.type === 'alight' && l) {
+      const idx = step.stopsAt.findIndex((a) => a > n.d + 15);
+      const name = idx >= 0 && idx < l.stops.length ? l.stops[idx].name : l.to.name;
+      const m = n.sim ? simMinTo(step.stopsAt[Math.max(0, idx)]) : minsUntil(idx >= 0 && idx < l.stops.length ? l.stops[idx].time : l.end);
+      text = `${name} · ${fmtIn(m)}`;
+    } else text = `Przyjazd ${$('#nav-eta').textContent}`;
+  } else text = `Przyjazd ${$('#nav-eta').textContent} · ${$('#nav-rdist').textContent} ${$('#nav-rdist-u').textContent}`;
+  if ($('#isl-text').textContent !== text) $('#isl-text').textContent = text;
+  $('#isl-badge').textContent = delayText(d);
+  const lv = delayLevel(d);
+  $('#isl-status').textContent = d == null ? 'Bez opóźnień' : lv === 'green' ? 'Na czas' : `${lv === 'yellow' ? 'Lekkie' : 'Duże'} opóźnienie · +${d} min`;
+  $('#isl-eta').textContent = `Przyjazd ${$('#nav-eta').textContent} · zostało ${$('#nav-rtime').textContent} ${$('#nav-rtime-u').textContent}`;
+  if (island.classList.contains('open')) renderIslandList();
+}
+
+let islListT = 0;
+function renderIslandList(force) {
+  const n = state.nav;
+  if (!n) return;
+  const now = performance.now();
+  if (!force && now - islListT < 1000) return;
+  islListT = now;
+  const route = state.route, box = $('#isl-list');
+  if (route.mode === 'transit' && state.trip) {
+    $('#isl-sec-title').textContent = 'Stacje i opóźnienia';
+    const rows = [];
+    state.trip.legs.forEach((l, i) => {
+      if (l.walk) return;
+      const bs = route.steps.find((s) => s.type === 'board' && s.leg === i);
+      const as = route.steps.find((s) => s.type === 'alight' && s.leg === i);
+      if (!bs || !as) return;
+      rows.push(`<div class="st-head">${lineBadge(l)}<span>→ ${escapeHtml(l.headsign || l.to.name)}</span>${l.realtime ? `<span class="rt ${delayLevel(l.delayEnd)}">${delayText(Math.max(l.delay, l.delayEnd))}</span>` : ''}</div>`);
+      const pts = [
+        { name: l.from.name, time: l.start, sched: l.sched, at: bs.at, kind: 'board' },
+        ...l.stops.map((st, k) => ({ name: st.name, time: st.time, sched: st.sched, at: as.stopsAt[k] })),
+        { name: l.to.name, time: l.end, sched: l.endSched, at: as.at, kind: 'alight' },
+      ];
+      let nextMarked = false;
+      for (const p of pts) {
+        const passed = n.d > p.at + 8;
+        const isNext = !passed && !nextMarked; if (isNext) nextMarked = true;
+        const late = Math.round((p.time - p.sched) / 60000);
+        const m = passed ? null : n.sim ? simMinTo(p.at) : minsUntil(p.time);
+        rows.push(`<div class="st-row${passed ? ' passed' : ''}${isNext ? ' next' : ''}${p.kind ? ' ' + p.kind : ''}">
+          <i></i>
+          <div class="st-name"><b>${escapeHtml(p.name)}</b>${p.kind === 'board' ? '<small>Wsiadasz</small>' : p.kind === 'alight' ? '<small>Wysiadasz</small>' : ''}</div>
+          <div class="st-time">${late > 0 ? `<s>${fmtClock(p.sched)}</s> ` : ''}<b class="${late > 0 ? 'rt ' + delayLevel(late) : ''}">${fmtClock(p.time)}</b><small>${passed ? 'minięta' : fmtIn(m)}</small></div>
+        </div>`);
+      }
     });
-    box.appendChild(b);
+    box.innerHTML = rows.join('') || '<div class="muted">Brak danych o stacjach</div>';
+    box.querySelector('.st-row.next')?.scrollIntoView({ block: 'nearest' });
+  } else {
+    $('#isl-sec-title').textContent = 'Następne manewry';
+    const j = route.steps.findIndex((s, k) => k > 0 && s.at > n.d + 2);
+    box.innerHTML = route.steps.slice(Math.max(1, j), Math.max(1, j) + 6).map((s) => {
+      const desc = describe(s), dd = fmtDist(Math.max(0, s.at - n.d));
+      return `<div class="mv-row">${svgIcon(desc.icon)}<div><b>${escapeHtml(desc.verb || desc.label)}</b><small>${desc.title && desc.title !== (desc.verb || desc.label) ? escapeHtml(desc.title) : ''}</small></div><span>${dd.v} ${dd.u}</span></div>`;
+    }).join('');
   }
 }
+
+/* ---------------- Ustawienia ---------------- */
 
 let sheetBeforeSettings = '#sheet-search';
 $('#btn-settings').addEventListener('click', () => {
   if (!$('#sheet-settings').hidden) { showSheet(sheetBeforeSettings); return; }
   sheetBeforeSettings = visibleSheet() === '#sheet-settings' ? null : visibleSheet();
-  renderSwatches();
   $('#set-voice').checked = settings.voice;
   showSheet('#sheet-settings');
 });
