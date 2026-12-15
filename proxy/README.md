@@ -26,6 +26,13 @@ Wszystko jest darmowe. Zajmuje ok. 10 minut.
    [`plk-worker.js`](https://raw.githubusercontent.com/Kacperjarmuszczak-png/Nawigacja/claude/bold-galileo-nj4oo4/proxy/plk-worker.js).
    Kliknij **Deploy**.
 
+### Albo bez wklejania kodu (polecane na telefonie)
+
+W Workerze: **Settings** → **Builds** → **Connect** → repozytorium **Nawigacja**,
+gałąź `claude/bold-galileo-nj4oo4`, **Advanced settings** → **Path**: `/proxy`.
+Cloudflare sam wdraża kod po każdej zmianie w repozytorium. Plik `wrangler.toml`
+ustawia też `ALLOWED_ORIGIN`.
+
 ## 3. Klucz i zabezpieczenie
 
 W Workerze: **Settings** → **Variables and Secrets** → **Add**:
