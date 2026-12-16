@@ -34,6 +34,9 @@ function applyIslandStyle() {
   const el = $('#top-island');
   const st = ISLAND_STYLES.find((x) => x.k === islandStyle);
   ISLAND_STYLES.forEach((x) => el.classList.toggle('tis-' + x.k, x.k === islandStyle));
+  // przyciski i panele nawigacji w tym samym stylu co wyspa
+  const nav = $('#nav');
+  ISLAND_STYLES.forEach((x) => nav.classList.toggle('nis-' + x.k, x.k === islandStyle));
   el.classList.toggle('foldable', !!st.fold);
   if (!st.fold) el.classList.remove('open');
   document.querySelectorAll('#ti-styles .tis-opt').forEach((b) => b.classList.toggle('active', b.dataset.k === islandStyle));
