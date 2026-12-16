@@ -642,7 +642,9 @@ async function search(q) {
     const r = await fetch(NOMINATIM + 'search?' + p, { signal: searchAbort.signal });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
-    renderResults(dedupePlaces(data.map(fromNominatim)));
+    // druga zapora: wyniki spoza kraju odrzucamy także po stronie aplikacji
+    const own = data.filter((r) => !CC.cc || !(r.address && r.address.country_code) || r.address.country_code === CC.cc);
+    renderResults(dedupePlaces(own.map(fromNominatim)));
   } catch (e) {
     if (e.name !== 'AbortError') renderResults([], 'Brak połączenia z wyszukiwarką');
   }
@@ -2243,7 +2245,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '44';
+const APP_VERSION = '45';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
