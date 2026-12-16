@@ -27,8 +27,8 @@ const ISLAND_STYLES = [
   { k: 'oneline', n: 'Jedna linia', d: 'Wszystko w jednym wierszu: lupa, ikony, pogoda' },
   { k: 'neumorph', n: 'Wypukła', d: 'Miękkie cienie, przyciski jak wytłoczone' },
 ];
-let islandStyle = store.get('islandStyle', 'glass');
-if (!ISLAND_STYLES.some((x) => x.k === islandStyle)) islandStyle = 'glass';
+// jeden wygląd wyspy: „Szkło” (wybór stylów usunięty)
+let islandStyle = 'glass';
 
 function applyIslandStyle() {
   const el = $('#top-island');
@@ -102,12 +102,6 @@ function renderIsland() {
   if (!f.home) fav('home', 'Dom', svg(FAV_ICONS.home), 'home add', null);
   box.appendChild(islandChip('Odjazdy', svg('<rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5"/>'), 'tool board', () => $('#home-boards-btn').click()));
   box.appendChild(islandChip('Sklepy', svg('<path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/>'), 'tool shops', () => $('#home-shops-btn').click()));
-  box.appendChild(islandChip('Styl', svg('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="4" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/>'), 'tool style', () => {
-    const i = ISLAND_STYLES.findIndex((x) => x.k === islandStyle);
-    const next = ISLAND_STYLES[(i + 1) % ISLAND_STYLES.length];
-    setIslandStyle(next.k);
-    toast(`Wyspa: ${next.n}`, 1300);
-  }));
   box.appendChild(islandChip('Więcej', svg('<circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/>'), 'tool more', () => { HOME.mini = false; homeRefresh(); }));
 }
 

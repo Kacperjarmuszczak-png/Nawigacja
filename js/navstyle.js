@@ -13,9 +13,8 @@ const NAV_STYLES = [
   { k: 'zen', n: 'Zen', d: 'Prawie sama mapa, skręt przy dolnej krawędzi' },
   { k: 'classic', n: 'Klasyczny', d: 'Duża karta na całą szerokość' },
 ];
-let navStyle = store.get('navStyle', 'dock');
-if (!store.get('navDockV', 0)) { navStyle = 'dock'; store.set('navStyle', 'dock'); store.set('navDockV', 1); }
-if (!NAV_STYLES.some((s) => s.k === navStyle)) navStyle = 'dock';
+// jeden styl nawigacji: „Oś na dole” (wybór stylów usunięty)
+let navStyle = 'dock';
 
 function applyNavStyle() {
   const el = $('#nav');
@@ -30,19 +29,6 @@ function setNavStyle(k) {
   tile.key = '';
 }
 
-// miniatury w ustawieniach
-$('#nav-styles').innerHTML = NAV_STYLES.map((s) => `
-  <button class="ns-opt" data-k="${s.k}">
-    <span class="ns-prev p-${s.k}"><i class="a"></i><i class="b"></i><i class="c"></i></span>
-    <b>${s.n}</b><small>${s.d}</small>
-  </button>`).join('');
-document.querySelectorAll('#nav-styles .ns-opt').forEach((b) => b.addEventListener('click', () => setNavStyle(b.dataset.k)));
-$('#nav-style').addEventListener('click', () => {
-  const i = NAV_STYLES.findIndex((s) => s.k === navStyle);
-  const next = NAV_STYLES[(i + 1) % NAV_STYLES.length];
-  setNavStyle(next.k);
-  toast(`Styl: ${next.n}`, 1400);
-});
 applyNavStyle();
 
 /* ---------------- Kafelek manewru ---------------- */
