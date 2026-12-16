@@ -1352,10 +1352,10 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 const SIM_SPEED = { car: 16, bike: 5.5, foot: 1.6 }; // m/s
 // widoki kamery w nawigacji: pochylenie i przybliżenie względem podstawowego
+// Jeden widok nawigacji: ta sama zwykła mapa co na ekranie startowym, z góry,
+// obrócona w kierunku jazdy
 const NAV_VIEWS = {
-  drive: { pitch: 66, dz: 0.55, ic: '3D+', n: 'Kierowcy', t: 'Widok kierowcy' },
-  '3d': { pitch: 55, dz: 0, ic: '3D', n: 'Widok 3D', t: 'Widok 3D' },
-  '2d': { pitch: 0, dz: -0.6, ic: '2D', n: 'Z góry', t: 'Widok z góry' },
+  '2d': { pitch: 0, dz: -0.9, ic: '2D', n: 'Mapa', t: 'Mapa' },
 };
 function navZoomBy(dz) {
   const n = state.nav; if (!n) return;
@@ -1403,7 +1403,7 @@ function startNav(sim) {
   }
   const h0 = bearingAt(route, d0, d0 + 30);
   state.nav = {
-    view: store.get('navView', 'drive'), pitch: NAV_VIEWS[store.get('navView', 'drive')]?.pitch ?? 76, zoomOff: store.get('navZoom', 0), baseZoom: 17, overviewUntil: 0, lastSlice: 0,
+    view: '2d', pitch: NAV_VIEWS['2d']?.pitch ?? 76, zoomOff: store.get('navZoom', 0), baseZoom: 17, overviewUntil: 0, lastSlice: 0,
     sim, d: d0, est: d0, measured: d0, speed: 0,
     simMul: SIM_MULS[0], simSpeed: 0,
     camH: h0, arrowH: h0, idx: segIndex(route, d0),
@@ -1461,10 +1461,10 @@ function enterMapNav() {
 function updateNavButtons() {
   $('#nav-voice .ic').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff');
   $('#nav-voice small').textContent = settings.voice ? 'Głos' : 'Wyciszony';
-  const v = NAV_VIEWS[state.nav?.view] || NAV_VIEWS.drive;
+  const v = NAV_VIEWS[state.nav?.view] || NAV_VIEWS['2d'];
   $('#nav-view .ic').textContent = v.ic;
   $('#nav-view small').textContent = v.n;
-  $('#nav-view').hidden = !state.map;
+  $('#nav-view').hidden = true;
 }
 
 $('#btn-go').addEventListener('click', () => startNav(false));
@@ -1705,59 +1705,8 @@ function updateNavUi() {
 
 /* ---------- Widok mapy 3D podczas jazdy ---------- */
 
-// Ciemny motyw mapy na czas jazdy (jak na ekranach nawigacji)
-const NAV_PAINT = {
-  background: ['background-color', '#111114'],
-  landuse: ['fill-color', '#16161a'],
-  landcover: ['fill-color', '#151a17'],
-  park: ['fill-color', '#151c18'],
-  water: ['fill-color', '#0e131b'],
-  building: ['fill-color', '#232328'],
-  // asfalt ciemny, chodniki jaśniejsze – jak prawdziwa ulica nocą
-  'road-service': ['line-color', '#2a2a30'], 'road-minor': ['line-color', '#2b2b31'],
-  'road-secondary': ['line-color', '#2d2d33'], 'road-primary': ['line-color', '#2f2f36'], 'road-motorway': ['line-color', '#313138'],
-  'road-service-casing': ['line-color', '#3a3a42'], 'road-minor-casing': ['line-color', '#41414a'],
-  'road-secondary-casing': ['line-color', '#44444d'], 'road-primary-casing': ['line-color', '#46464f'], 'road-motorway-casing': ['line-color', '#2b2b31'],
-  'street-name': ['text-color', '#8d8d96'], 'place-small': ['text-color', '#77777f'],
-  'buildings-3d': ['fill-extrusion-color', ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 12], 0, '#232329', 80, '#303038']],
-};
-const navSaved = {};
 function setNavTheme(on) {
-  const map = state.map;
-  if (!map || !state.mapReady) return;
-  for (const [id, [prop, val]] of Object.entries(NAV_PAINT)) {
-    if (!map.getLayer(id)) continue;
-    try {
-      if (on) { if (!(id in navSaved)) navSaved[id] = map.getPaintProperty(id, prop); map.setPaintProperty(id, prop, val); }
-      else if (id in navSaved) { map.setPaintProperty(id, prop, navSaved[id]); delete navSaved[id]; }
-    } catch {}
-  }
-  for (const id of ['poi', 'tram-stop-name', 'water-name', 'water-name-line', 'waterway-name']) {
-    if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'none' : 'visible');
-  }
-  // Szeroka, świecąca wstęga trasy
-  const zw = (a) => ['interpolate', ['exponential', 1.6], ['zoom'], ...a];
-  // Podczas jazdy wstęga ma szerokość pasa ruchu (w metrach), więc leży na jezdni jak w rzeczywistości
-  const mw = (m, minPx) => ['interpolate', ['exponential', 2], ['zoom'], 12, minPx, 15, Math.max(minPx, m / mPerPx(15)), 21, m / mPerPx(21)];
-  const W = on
-    ? { glow: mw(5, 10), line: mw(2.6, 6), core: mw(0.7, 2) }
-    : { glow: zw([12, 18, 18, 18]), line: zw([12, 7, 18, 7]), core: zw([12, 2, 18, 2]) };
-  if (map.getLayer('route-glow')) {
-    map.setPaintProperty('route-glow', 'line-width', W.glow);
-    map.setPaintProperty('route-glow', 'line-blur', on ? mw(3, 6) : 12);
-    map.setPaintProperty('route-glow', 'line-opacity', on ? 0.35 : 0.55);
-    map.setPaintProperty('route-line', 'line-opacity', on ? 0.82 : 1);
-    map.setPaintProperty('route-line', 'line-width', W.line);
-    map.setPaintProperty('route-core', 'line-width', W.core);
-    map.setPaintProperty('route-core', 'line-opacity', on ? 0.7 : 0.9);
-  }
-  if (map.getLayer('tr-line')) {
-    map.setPaintProperty('tr-line', 'line-width', on ? zw([12, 6, 18, 22]) : 6);
-    map.setPaintProperty('tr-glow', 'line-width', on ? zw([12, 16, 18, 56]) : 16);
-    map.setPaintProperty('tr-casing', 'line-width', on ? zw([12, 9, 18, 28]) : 10);
-    map.setPaintProperty('tr-walk', 'line-width', on ? zw([12, 5, 18, 11]) : 3.5);
-    map.setPaintProperty('tr-walk', 'line-color', on ? '#ffffff' : '#c7c7d1');
-  }
+  // nawigacja korzysta z tej samej mapy co ekran startowy – bez przyciemniania i zmian kolorów
 }
 
 // Pozostała część trasy (przejechana znika)
@@ -1804,7 +1753,7 @@ function renderMapNav() {
   const ll = lateral(route, nav.d, 0);
   const kmh = nav.speed * 3.6;
   // widok „za autem”: kamera nisko i blisko, widać pasy jak w samochodzie
-  const V = NAV_VIEWS[nav.view] || NAV_VIEWS.drive;
+  const V = NAV_VIEWS[nav.view] || NAV_VIEWS['2d'];
   const base = (kmh > 90 ? 16.2 : kmh > 50 ? 16.8 : 17.4) + V.dz;
   nav.baseZoom = base;
   const zoom = clamp(base + nav.zoomOff, 13, 20.5);
@@ -1820,7 +1769,6 @@ function renderMapNav() {
   // strzałka/auto leży „na jezdni” – pochylone razem z kamerą
   const rot = `rotate(${angDiff(nav.camH, nav.arrowH).toFixed(3)}rad)`;
   $('.puck-arrow').style.transform = `perspective(420px) rotateX(${(P * 0.7).toFixed(1)}deg) ${rot}`;
-  $('#nav').classList.toggle('drive-view', nav.view === 'drive');
 }
 
 /* ---------- Widok Fokus (świecąca trasa na ciemnym tle) ---------- */
@@ -2272,7 +2220,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
