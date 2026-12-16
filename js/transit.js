@@ -281,6 +281,7 @@ async function fetchTransit(time) {
     if ((data.itineraries || []).length) break;
   }
   let raw = data.itineraries || [];
+  const directRaw = data.direct || [];
   // za mało wyników – dociągamy kolejne strony (późniejsze odjazdy)
   for (let k = 0; k < 2 && raw.length < 4 && data.nextPageCursor && !state.arriveBy; k++) {
     try { data = await fetchTransitOnce(time, walk, data.nextPageCursor); raw = raw.concat(data.itineraries || []); } catch { break; }
@@ -288,7 +289,18 @@ async function fetchTransit(time) {
   let list = raw.map(parseItinerary).filter((i) => i.legs.length);
   // „od godziny”: nic wcześniejszego niż wybrana pora (zapas 1 min)
   if (!state.arriveBy) list = list.filter((i) => i.start >= time.getTime() - 60000 || i.legs.find((l) => !l.walk)?.start >= time.getTime() - 60000);
-  const direct = (data.direct || []).map(parseItinerary).filter((i) => i.legs.length);
+  const direct = directRaw.map(parseItinerary).filter((i) => i.legs.length);
+  // Bez bezsensownych przejazdów: długi spacer + 2 min autobusem pod sam cel.
+  // Jeśli cały odcinek pieszo jest prawie tak samo szybki (zysk < 8 min) albo jazdy
+  // jest mniej niż 5 min przy ponad 15 min chodzenia — takie połączenie pomijamy.
+  const walkDirect = direct.find((i) => i.legs.every((l) => l.walk));
+  const walkDur = walkDirect ? walkDirect.dur : haversine(from, to) * 1.3 / 1.25;
+  list = list.filter((it) => {
+    const ride = it.legs.reduce((a, l) => a + (l.walk ? 0 : l.dur), 0);
+    const walked = it.legs.reduce((a, l) => a + (l.walk ? l.dur : 0), 0);
+    if (ride < 5 * 60 && walked > 15 * 60) return false;
+    return walkDur > 3600 || it.dur < walkDur - 8 * 60;
+  });
   if (isSettlement(to)) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
   else list = dedupeItins(list);
   return { list, direct };
