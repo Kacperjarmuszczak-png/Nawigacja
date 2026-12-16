@@ -1764,8 +1764,10 @@ function renderMapNav() {
   // Pieszo/rowerem kamera spokojniejsza: mniej pochylona i nie tak blisko, więc ulice
   // i ronda nie wyglądają na wykrzywione (kafelki mapy mają szczegóły do zoomu 14)
   const slow = route.mode !== 'car';
-  const P = slow ? Math.min(nav.pitch, 50) : nav.pitch;
-  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: P, zoom: slow ? Math.min(zoom - 0.5, 18) : Math.min(zoom, 18.6) });
+  // satelita = widok 3D także w nawigacji (budynki i teren widać z ukosa)
+  const sat3d = typeof SAT !== 'undefined' && SAT.on;
+  const P = sat3d ? (slow ? 50 : 58) : slow ? Math.min(nav.pitch, 50) : nav.pitch;
+  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: P, zoom: (slow ? Math.min(zoom - 0.5, 18) : Math.min(zoom, 18.6)) + (sat3d ? 0.6 : 0) });
   // strzałka/auto leży „na jezdni” – pochylone razem z kamerą
   const rot = `rotate(${angDiff(nav.camH, nav.arrowH).toFixed(3)}rad)`;
   $('.puck-arrow').style.transform = `perspective(420px) rotateX(${(P * 0.7).toFixed(1)}deg) ${rot}`;
@@ -2220,7 +2222,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '41';
+const APP_VERSION = '42';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
