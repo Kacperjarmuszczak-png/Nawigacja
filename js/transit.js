@@ -273,12 +273,17 @@ async function fetchTransitOnce(time, walk, cursor) {
 }
 async function fetchTransit(time) {
   const from = origin(), to = state.dest;
-  let data = await fetchTransitOnce(time, 1800);
-  if (!(data.itineraries || []).length) data = await fetchTransitOnce(time, 3000); // daleko do przystanku
+  // daleko do przystanku (wieś, przedmieścia): pozwalamy dojść pieszo do 1,5 h,
+  // np. z Radłowa na stację Ostrów Wielkopolski
+  let data, walk = 1800;
+  for (walk of [1800, 3600, 5400]) {
+    data = await fetchTransitOnce(time, walk);
+    if ((data.itineraries || []).length) break;
+  }
   let raw = data.itineraries || [];
   // za mało wyników – dociągamy kolejne strony (późniejsze odjazdy)
   for (let k = 0; k < 2 && raw.length < 4 && data.nextPageCursor && !state.arriveBy; k++) {
-    try { data = await fetchTransitOnce(time, 1800, data.nextPageCursor); raw = raw.concat(data.itineraries || []); } catch { break; }
+    try { data = await fetchTransitOnce(time, walk, data.nextPageCursor); raw = raw.concat(data.itineraries || []); } catch { break; }
   }
   let list = raw.map(parseItinerary).filter((i) => i.legs.length);
   // „od godziny”: nic wcześniejszego niż wybrana pora (zapas 1 min)
@@ -371,6 +376,15 @@ function renderTransitList(list, walkOnly) {
     return;
   }
   if (walkOnly) box.insertAdjacentHTML('beforeend', `<div class="note">Najszybciej będzie pieszo.</div>`);
+  // długie dojście pieszo na stację/przystanek – pokaż i zaproponuj prowadzenie
+  const w0 = !walkOnly && list[0].legs[0] && list[0].legs[0].walk && list[0].legs[1] ? list[0].legs[0] : null;
+  if (w0 && w0.dur >= 15 * 60) {
+    const n = document.createElement('div');
+    n.className = 'walk-note';
+    n.innerHTML = `${svgIcon('walk')}<div><b>${Math.round(w0.dur / 60)} min pieszo</b> do: ${escapeHtml(w0.to.name)}${w0.dist ? ` · ${fmtDist(w0.dist).s}` : ''}</div><button class="btn secondary small">Prowadź pieszo</button>`;
+    n.querySelector('button').addEventListener('click', () => walkToStop(w0));
+    box.appendChild(n);
+  }
   list.forEach((it, i) => {
     const b = document.createElement('button');
     b.className = 'tr-card' + (i === 0 ? ' best' : '') + (it.legs.some((l) => l.cancelled) ? ' cancelled' : '');
@@ -432,6 +446,21 @@ function openTrip(it) {
   fitTrip(it);
 }
 
+// Prowadzenie pieszo do pierwszego przystanku/stacji (np. dworzec PKP).
+// Połączenie zostaje zapamiętane: po zakończeniu nawigacji wracamy do niego.
+function walkToStop(leg) {
+  state.walkBack = { dest: state.dest, trip: state.trip || null };
+  state.mode = 'foot';
+  state.dest = { name: leg.to.name, sub: 'Dojście na odjazd', lat: leg.to.lat, lon: leg.to.lon };
+  updatePlanner();
+  plan();
+  toast(`Prowadzę pieszo: ${leg.to.name}`);
+}
+$('#trip-timeline').addEventListener('click', (e) => {
+  const b = e.target.closest('.tl-walknav');
+  if (b && state.trip) walkToStop(state.trip.legs[+b.dataset.leg]);
+});
+
 function plural(n, a, b, c) { return n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c; }
 
 function renderTimeline(it) {
@@ -449,7 +478,8 @@ function renderTimeline(it) {
     }
     if (l.walk) {
       const m = Math.max(1, Math.round(l.dur / 60));
-      row('walk', '', `<span class="tl-walk">${svgIcon('walk')} Idź pieszo · ${m} min${l.dist ? ' · ' + fmtDist(l.dist).s : ''}</span>`, MODE_COLORS.walk);
+      const guide = i === 0 && m >= 5 && it.legs[1] ? `<button class="btn secondary small tl-walknav" data-leg="${i}">Prowadź pieszo</button>` : '';
+      row('walk', '', `<span class="tl-walk">${svgIcon('walk')} Idź pieszo · ${m} min${l.dist ? ' · ' + fmtDist(l.dist).s : ''}</span>${guide}`, MODE_COLORS.walk);
       if (i < it.legs.length - 1 && !it.legs[i + 1].walk) return; // przystanek pokaże kolejny odcinek
       row('place' + (i === it.legs.length - 1 ? ' end' : ''), fmtClock(l.end), `<b>${escapeHtml(l.to.name)}</b>`, MODE_COLORS.walk);
       return;
@@ -632,3 +662,17 @@ function startTransitNav(sim) {
   startNav(sim);
   if (!sim) startRealtime();
 }
+
+// Po dojściu pieszo na stację (albo przerwaniu prowadzenia) wracamy do wybranych połączeń
+stopNav = ((orig) => function (...a) {
+  const r = orig.apply(this, a);
+  const wb = state.walkBack;
+  if (wb && wb.dest) {
+    state.walkBack = null;
+    state.mode = 'transit';
+    state.dest = wb.dest;
+    updatePlanner();
+    plan();
+  }
+  return r;
+})(stopNav);

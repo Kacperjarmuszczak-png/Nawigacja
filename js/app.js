@@ -979,6 +979,7 @@ $('#time-ok').addEventListener('click', () => {
 /* ---------------- Trasa ---------------- */
 
 function selectDest(p, remember = true) {
+  state.walkBack = null;
   state.dest = p;
   if (remember) addRecent(p);
   updatePlanner();
@@ -2267,7 +2268,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
