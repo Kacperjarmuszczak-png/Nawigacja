@@ -61,6 +61,20 @@ function decodePolyline(str, precision) {
   return out;
 }
 
+// Dojście piesze: kształt z MOTIS potrafi kluczyć po dworcu (przejścia, schody, okrążanie peronów).
+// Ostatnie ~250 m przed peronem/przystankiem rysujemy prosto, a krótkie dojścia z dużym objazdem — w linii prostej.
+function tidyWalk(c, from, to) {
+  const P = (q) => ({ lon: q[0], lat: q[1] });
+  const T = P(to), straight = haversine(P(from), T);
+  let len = 0;
+  for (let i = 1; i < c.length; i++) len += haversine(P(c[i - 1]), P(c[i]));
+  if (straight < 500 && len > straight * 1.6) return [from, to];
+  const R = Math.min(250, straight * 0.5);
+  const k = c.findIndex((q) => haversine(P(q), T) < R);
+  if (k > 0 && k < c.length - 1) return c.slice(0, k + 1).concat([to]);
+  return c;
+}
+
 function legCoords(l) {
   const g = l.legGeometry;
   const from = [l.from.lon, l.from.lat];
@@ -74,7 +88,7 @@ function legCoords(l) {
       const pad = 1.5, minX = Math.min(from[0], to[0]) - pad, maxX = Math.max(from[0], to[0]) + pad;
       const minY = Math.min(from[1], to[1]) - pad, maxY = Math.max(from[1], to[1]) + pad;
       const sane = c.every((q) => q[0] > minX && q[0] < maxX && q[1] > minY && q[1] < maxY);
-      if (c.length > 1 && near(c[0], from) && near(last, to) && sane) return c;
+      if (c.length > 1 && near(c[0], from) && near(last, to) && sane) return l.mode === 'WALK' ? tidyWalk(c, from, to) : c;
     }
   }
   const pts = [from];
