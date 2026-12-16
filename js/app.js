@@ -1734,7 +1734,7 @@ function updateLaneMap(route, nav) {
 function placePuck() {
   const map = state.map, nav = $('#nav');
   if (!map || nav.hidden) return;
-  const nb = $('.nav-bottom').getBoundingClientRect();
+  const nb = (nav.classList.contains('ns-dock') ? $('#fdock .fd-card') : $('.nav-bottom')).getBoundingClientRect();
   const H = innerHeight;
   const y = clamp(nb.top - 64, H * 0.5, H * 0.8);
   nav.style.setProperty('--puck-y', y + 'px');
@@ -2220,7 +2220,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '38';
+const APP_VERSION = '39';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

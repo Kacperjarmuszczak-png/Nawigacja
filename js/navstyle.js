@@ -6,14 +6,16 @@
    ========================================================= */
 
 const NAV_STYLES = [
+  { k: 'dock', n: 'Oś na dole', d: 'Prędkość, manewr i kolejne skręty w karcie na dole' },
   { k: 'corner', n: 'Narożnik', d: 'Mały kafelek z podglądem skrzyżowania w lewym rogu' },
   { k: 'compact', n: 'Kompakt', d: 'Niewielka karta skrętu po lewej, reszta to mapa' },
   { k: 'pill', n: 'Pigułka', d: 'Jedna cienka belka u góry' },
   { k: 'zen', n: 'Zen', d: 'Prawie sama mapa, skręt przy dolnej krawędzi' },
   { k: 'classic', n: 'Klasyczny', d: 'Duża karta na całą szerokość' },
 ];
-let navStyle = store.get('navStyle', 'corner');
-if (!NAV_STYLES.some((s) => s.k === navStyle)) navStyle = 'corner';
+let navStyle = store.get('navStyle', 'dock');
+if (!store.get('navDockV', 0)) { navStyle = 'dock'; store.set('navStyle', 'dock'); store.set('navDockV', 1); }
+if (!NAV_STYLES.some((s) => s.k === navStyle)) navStyle = 'dock';
 
 function applyNavStyle() {
   const el = $('#nav');
