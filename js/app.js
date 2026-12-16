@@ -1353,8 +1353,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const SIM_SPEED = { car: 16, bike: 5.5, foot: 1.6 }; // m/s
 // widoki kamery w nawigacji: pochylenie i przybliżenie względem podstawowego
 const NAV_VIEWS = {
-  drive: { pitch: 77, dz: 1.15, ic: '3D+', n: 'Kierowcy', t: 'Widok kierowcy' },
-  '3d': { pitch: 62, dz: 0, ic: '3D', n: 'Widok 3D', t: 'Widok 3D' },
+  drive: { pitch: 66, dz: 0.55, ic: '3D+', n: 'Kierowcy', t: 'Widok kierowcy' },
+  '3d': { pitch: 55, dz: 0, ic: '3D', n: 'Widok 3D', t: 'Widok 3D' },
   '2d': { pitch: 0, dz: -0.6, ic: '2D', n: 'Z góry', t: 'Widok z góry' },
 };
 function navZoomBy(dz) {
@@ -1812,10 +1812,14 @@ function renderMapNav() {
   $('#nav').classList.toggle('overview', over);
   if (over) return;
   if (nav.overviewUntil) { nav.overviewUntil = 0; }
-  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: nav.pitch, zoom });
+  // Pieszo/rowerem kamera spokojniejsza: mniej pochylona i nie tak blisko, więc ulice
+  // i ronda nie wyglądają na wykrzywione (kafelki mapy mają szczegóły do zoomu 14)
+  const slow = route.mode !== 'car';
+  const P = slow ? Math.min(nav.pitch, 50) : nav.pitch;
+  map.jumpTo({ center: ll, bearing: (nav.camH * 180) / Math.PI, pitch: P, zoom: slow ? Math.min(zoom - 0.5, 18) : Math.min(zoom, 18.6) });
   // strzałka/auto leży „na jezdni” – pochylone razem z kamerą
   const rot = `rotate(${angDiff(nav.camH, nav.arrowH).toFixed(3)}rad)`;
-  $('.puck-arrow').style.transform = `perspective(420px) rotateX(${(nav.pitch * 0.7).toFixed(1)}deg) ${rot}`;
+  $('.puck-arrow').style.transform = `perspective(420px) rotateX(${(P * 0.7).toFixed(1)}deg) ${rot}`;
   $('#nav').classList.toggle('drive-view', nav.view === 'drive');
 }
 
@@ -2268,7 +2272,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

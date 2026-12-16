@@ -147,7 +147,8 @@ function roadLayers(src) {
     mark('mark-center-l', ['all', two, cls(['primary', 'trunk'])], -0.12),
     mark('mark-center-r', ['all', two, cls(['primary', 'trunk'])], 0.12),
     // jednokierunkowe dwupasowe: jedna linia przerywana między pasami
-    mark('mark-lane-ow', ['all', ONEWAY, cls(['secondary', 'tertiary', 'primary', 'trunk'])], 0, [6, 8]),
+    // (tylko na drogach krajowych z dwiema jezdniami; ronda i jednopasowe zostają bez linii)
+    mark('mark-lane-ow', ['all', ONEWAY, cls(['trunk'])], 0, [6, 8]),
     // autostrada/ekspresowa: 2 pasy + pas awaryjny po prawej
     mark('mark-lane-mw', ['all', ONEWAY, cls(['motorway'])], -1.25, [6, 8]),
     mark('mark-edge-mw', ['all', ONEWAY, cls(['motorway'])], 2.5),
