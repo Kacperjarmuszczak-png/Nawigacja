@@ -25,6 +25,8 @@
   <div class="fab-stack" id="fabs">
     <button class="fab" id="btn-3d" aria-label="Widok 3D">3D</button>
     <div class="fab-sep"></div>
+    <button class="fab" id="btn-sat" aria-label="Widok satelitarny"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5M12 3.5C9.4 5.9 8.2 8.7 8.2 12s1.2 6.1 3.8 8.5"/></svg></button>
+    <div class="fab-sep"></div>
     <button class="fab" id="btn-traffic" aria-label="Ruch drogowy">
       <svg viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="4"/><circle cx="12" cy="7" r="1.6" class="fill tl-r"/><circle cx="12" cy="12" r="1.6" class="fill tl-y"/><circle cx="12" cy="17" r="1.6" class="fill tl-g"/></svg>
     </button>
@@ -32,6 +34,19 @@
     <button class="fab" id="btn-locate" aria-label="Moja lokalizacja">
       <svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.6l7 2.6 2.6 7z" class="fill"/></svg>
     </button>
+  </div>
+
+  <!-- Wyspa startowa: wyszukiwanie, pogoda, ulubione i skróty w jednym miejscu -->
+  <div class="top-island" id="top-island" hidden>
+    <div class="ti-row">
+      <button class="ti-search" id="ti-search">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+        <span>Dokąd jedziemy?</span>
+      </button>
+      <span class="ti-wx" id="ti-wx" hidden><span id="ti-wx-i"></span><b id="ti-wx-t"></b></span>
+      <button class="ti-btn" id="ti-settings" aria-label="Ustawienia"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg></button>
+    </div>
+    <div class="ti-chips" id="ti-chips"></div>
   </div>
 
   <!-- Panel startowy -->
@@ -377,6 +392,7 @@
           <button class="isl-tile" id="nav-overview"><span class="ic"><svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.6l7 2.6 2.6 7z" class="fill"/></svg></span><small>Cała trasa</small></button>
           <button class="isl-tile" id="nav-share"><span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 8 12 3.5 16.5 8M5.5 12.5v6.5h13v-6.5"/></svg></span><small>Wyślij przyjazd</small></button>
           <button class="isl-tile" id="nav-notif"><span class="ic"><svg viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 20.5h4"/></svg></span><small>Powiadom.</small></button>
+          <button class="isl-tile" id="nav-sat"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5M12 3.5C9.4 5.9 8.2 8.7 8.2 12s1.2 6.1 3.8 8.5"/></svg></span><small>Satelita</small></button>
           <button class="isl-tile" id="nav-style"><span class="ic"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="4" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/></svg></span><small>Styl</small></button>
           <button class="isl-tile" id="nav-sim-speed" hidden><span class="ic">1×</span><small>Symulacja</small></button>
         </div>
@@ -423,5 +439,7 @@
   <script src="js/traffic.js"></script>
   <script src="js/navstyle.js"></script>
   <script src="js/navweather.js"></script>
+  <script src="js/satellite.js"></script>
+  <script src="js/home.js"></script>
 </body>
 </html>
