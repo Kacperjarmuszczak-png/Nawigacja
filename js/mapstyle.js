@@ -17,6 +17,8 @@ const C = {
   building: '#4a4468',
   buildingLine: '#585180',
   casing: '#2a2f3a',
+  sidewalk: '#6b7180',
+  curb: '#2c303a',
   motorway: '#9aa1b4',
   primary: '#828a9d',
   secondary: '#6f7789',
@@ -61,11 +63,12 @@ const z = (...stops) => ['interpolate', ['exponential', 1.5], ['zoom'], ...stops
 
 // Prawdziwe szerokości ulic (m): jezdnia jednokierunkowa / dwukierunkowa, chodnik z każdej strony
 const ROAD_M = {
-  service: { ow: 4, tw: 4.5, side: 0.5, lanes: [1, 2] },
-  minor: { ow: 4.5, tw: 7, side: 2.2, lanes: [1, 2] },
-  secondary: { ow: 7, tw: 10, side: 2.6, lanes: [2, 2] },
-  primary: { ow: 9.5, tw: 14, side: 3, lanes: [3, 4] },
-  motorway: { ow: 11.5, tw: 23, side: 1, lanes: [3, 6] },
+  // realne polskie wymiary: osiedlowa ~5,5 m, powiatowa/gminna ~6,5–7 m, krajowa 2 pasy ~7,5 m, chodnik ~1,8 m
+  service: { ow: 3, tw: 3.5, side: 0, lanes: [1, 1] },
+  minor: { ow: 3.5, tw: 5.5, side: 1.8, lanes: [1, 2] },
+  secondary: { ow: 6.5, tw: 7, side: 2, lanes: [2, 2] },
+  primary: { ow: 7.5, tw: 8, side: 2.2, lanes: [2, 2] },
+  motorway: { ow: 10, tw: 20, side: 0.6, lanes: [2, 4] },
 };
 const ROAD_CLASS = { track: 'service', service: 'service', minor: 'minor', tertiary: 'secondary', secondary: 'secondary', trunk: 'primary', primary: 'primary', motorway: 'motorway' };
 const MAP_LAT = 52; // skala metrów liczona dla Polski
@@ -95,12 +98,22 @@ function roadLayers(src) {
     };
   });
   const out = [];
-  // Chodniki / pobocza
+  // Chodniki / pobocza: z daleka ciemny obrys, z bliska jasny chodnik z płyt
+  const sideCol = ['interpolate', ['linear'], ['zoom'], 15.5, C.casing, 16.5, C.sidewalk];
   for (const d of defs) {
     out.push({
       id: `road-${d.id}-casing`, type: 'line', source: src, 'source-layer': 'transportation', filter: d.f,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': C.casing, 'line-width': d.wc, 'line-opacity': ['match', ['get', 'brunnel'], 'tunnel', 0.3, 1] },
+      paint: { 'line-color': d.R.side ? sideCol : C.casing, 'line-width': d.wc, 'line-opacity': ['match', ['get', 'brunnel'], 'tunnel', 0.3, 1] },
+    });
+  }
+  // krawężnik: cienka ciemna krawędź jezdni (z bliska)
+  for (const d of defs) {
+    if (!d.R.side) continue;
+    out.push({
+      id: `road-${d.id}-curb`, type: 'line', source: src, 'source-layer': 'transportation', filter: d.f, minzoom: 15.8,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': C.curb, 'line-width': metric([15.8, 0], ['+', d.m, 0.5]), 'line-opacity': ['interpolate', ['linear'], ['zoom'], 15.8, 0, 16.5, 1] },
     });
   }
   // Jezdnie
@@ -108,7 +121,10 @@ function roadLayers(src) {
     out.push({
       id: `road-${d.id}`, type: 'line', source: src, 'source-layer': 'transportation', filter: d.f,
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': d.c, 'line-width': d.w, 'line-opacity': ['match', ['get', 'brunnel'], 'tunnel', 0.45, 1] },
+      paint: {
+        'line-color': ['interpolate', ['linear'], ['zoom'], 15.5, d.c, 16.5, ['match', ['get', 'surface'], 'unpaved', '#6b6355', d.k === 'service' ? '#4f5462' : '#4a4f5d']],
+        'line-width': d.w, 'line-opacity': ['match', ['get', 'brunnel'], 'tunnel', 0.45, 1],
+      },
     });
   }
   // Oznakowanie poziome: oś jezdni i linie między pasami (widoczne z bliska)
@@ -126,18 +142,21 @@ function roadLayers(src) {
   });
   const two = ['!', ONEWAY];
   out.push(
-    // oś ulic dwukierunkowych: przerywana na mniejszych, podwójna ciągła na głównych
-    mark('mark-center-dash', ['all', two, cls(['minor', 'secondary', 'tertiary'])], 0, [6, 8]),
-    mark('mark-center-l', ['all', two, cls(['primary', 'trunk', 'motorway'])], -0.2),
-    mark('mark-center-r', ['all', two, cls(['primary', 'trunk', 'motorway'])], 0.2),
-    // linie między pasami
-    mark('mark-lane-ow', ['all', ONEWAY, cls(['secondary', 'tertiary'])], 0, [6, 8]),
-    mark('mark-lane-ow-l', ['all', ONEWAY, cls(['primary', 'trunk'])], -ROAD_M.primary.ow / 6, [6, 8]),
-    mark('mark-lane-ow-r', ['all', ONEWAY, cls(['primary', 'trunk'])], ROAD_M.primary.ow / 6, [6, 8]),
-    mark('mark-lane-mw-l', ['all', ONEWAY, cls(['motorway'])], -ROAD_M.motorway.ow / 6, [6, 8]),
-    mark('mark-lane-mw-r', ['all', ONEWAY, cls(['motorway'])], ROAD_M.motorway.ow / 6, [6, 8]),
-    mark('mark-lane-tw-l', ['all', two, cls(['primary', 'trunk'])], -ROAD_M.primary.tw / 4, [6, 8]),
-    mark('mark-lane-tw-r', ['all', two, cls(['primary', 'trunk'])], ROAD_M.primary.tw / 4, [6, 8]),
+    // oś jezdni: przerywana na drogach powiatowych/wojewódzkich, podwójna ciągła na krajowych; osiedlowe bez osi
+    mark('mark-center-dash', ['all', two, cls(['secondary', 'tertiary'])], 0, [6, 8]),
+    mark('mark-center-l', ['all', two, cls(['primary', 'trunk'])], -0.12),
+    mark('mark-center-r', ['all', two, cls(['primary', 'trunk'])], 0.12),
+    // jednokierunkowe dwupasowe: jedna linia przerywana między pasami
+    mark('mark-lane-ow', ['all', ONEWAY, cls(['secondary', 'tertiary', 'primary', 'trunk'])], 0, [6, 8]),
+    // autostrada/ekspresowa: 2 pasy + pas awaryjny po prawej
+    mark('mark-lane-mw', ['all', ONEWAY, cls(['motorway'])], -1.25, [6, 8]),
+    mark('mark-edge-mw', ['all', ONEWAY, cls(['motorway'])], 2.5),
+    mark('mark-edge-mw-l', ['all', ONEWAY, cls(['motorway'])], -4.75),
+    // linie krawędziowe na drogach krajowych i wojewódzkich
+    mark('mark-edge-l', ['all', two, cls(['primary', 'trunk'])], -3.75),
+    mark('mark-edge-r', ['all', two, cls(['primary', 'trunk'])], 3.75),
+    mark('mark-edge-sl', ['all', two, cls(['secondary'])], -3.25),
+    mark('mark-edge-sr', ['all', two, cls(['secondary'])], 3.25),
   );
   out.push({
     id: 'road-path', type: 'line', source: src, 'source-layer': 'transportation', minzoom: 15,

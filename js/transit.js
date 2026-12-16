@@ -255,21 +255,37 @@ function stopRealtime() { if (rtTimer) clearInterval(rtTimer); rtTimer = null; }
 let transitReq = 0;
 let lastItins = [];
 
-async function fetchTransit(time) {
+// walk: ile wolno dojść do przystanku (s). Domyślne 15 min w MOTIS gubi połączenia z przedmieść i wsi
+async function fetchTransitOnce(time, walk, cursor) {
   const from = origin(), to = state.dest;
   const p = new URLSearchParams({
     fromPlace: `${from.lat},${from.lon}`,
     toPlace: `${to.lat},${to.lon}`,
     time: time.toISOString(),
     arriveBy: String(!!state.arriveBy),
+    maxPreTransitTime: String(walk), maxPostTransitTime: String(walk), maxDirectTime: '3600',
   });
+  if (cursor) p.set('pageCursor', cursor);
   if (FILTER_MODES[state.filter]) p.set('transitModes', FILTER_MODES[state.filter]);
   const r = await fetch(`${TRANSITOUS}?${p}`);
   if (!r.ok) throw new Error('HTTP ' + r.status);
-  const data = await r.json();
-  let list = (data.itineraries || []).map(parseItinerary).filter((i) => i.legs.length);
+  return r.json();
+}
+async function fetchTransit(time) {
+  const from = origin(), to = state.dest;
+  let data = await fetchTransitOnce(time, 1800);
+  if (!(data.itineraries || []).length) data = await fetchTransitOnce(time, 3000); // daleko do przystanku
+  let raw = data.itineraries || [];
+  // za mało wyników – dociągamy kolejne strony (późniejsze odjazdy)
+  for (let k = 0; k < 2 && raw.length < 4 && data.nextPageCursor && !state.arriveBy; k++) {
+    try { data = await fetchTransitOnce(time, 1800, data.nextPageCursor); raw = raw.concat(data.itineraries || []); } catch { break; }
+  }
+  let list = raw.map(parseItinerary).filter((i) => i.legs.length);
+  // „od godziny”: nic wcześniejszego niż wybrana pora (zapas 1 min)
+  if (!state.arriveBy) list = list.filter((i) => i.start >= time.getTime() - 60000 || i.legs.find((l) => !l.walk)?.start >= time.getTime() - 60000);
   const direct = (data.direct || []).map(parseItinerary).filter((i) => i.legs.length);
   if (isSettlement(to)) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
+  else list = dedupeItins(list);
   return { list, direct };
 }
 
@@ -347,7 +363,11 @@ function renderTransitList(list, walkOnly) {
   const box = $('#tr-list');
   box.innerHTML = '';
   if (!list.length) {
-    box.innerHTML = `<div class="empty">Brak połączeń w tym czasie.<br>Zmień godzinę albo filtr.</div>`;
+    const flt = state.filter && state.filter !== 'all';
+    box.innerHTML = `<div class="empty">${flt ? 'Brak połączeń tym środkiem transportu.' : 'Brak połączeń w najbliższych godzinach.'}
+      <div class="empty-actions">${flt ? '<button class="btn secondary small" id="tr-all">Pokaż wszystkie</button>' : ''}<button class="btn secondary small" id="tr-later">Szukaj od ${fmtClock(new Date((state.when || new Date()).getTime() + 3 * 3600000))}</button></div></div>`;
+    $('#tr-all')?.addEventListener('click', () => document.querySelector('#pl-filter .chip[data-f="all"]')?.click());
+    $('#tr-later')?.addEventListener('click', () => { state.when = new Date((state.when || new Date()).getTime() + 3 * 3600000); state.arriveBy = false; updatePlanner(); plan(); });
     return;
   }
   if (walkOnly) box.insertAdjacentHTML('beforeend', `<div class="note">Najszybciej będzie pieszo.</div>`);

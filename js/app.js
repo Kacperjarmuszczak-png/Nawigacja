@@ -862,7 +862,7 @@ function updatePlanner() {
   document.querySelectorAll('#pl-filter .chip').forEach((b) => b.classList.toggle('active', b.dataset.f === state.filter));
   const w = state.when;
   $('#pl-time-v').textContent = !w ? 'Teraz'
-    : `${state.arriveBy ? 'Przyjazd' : 'Odjazd'} ${w.toDateString() === new Date().toDateString() ? '' : w.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' '}${fmtClock(w)}`;
+    : `${state.arriveBy ? 'Przyjazd do' : 'Od'} ${w.toDateString() === new Date().toDateString() ? '' : w.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' '}${fmtClock(w)}`;
   $('#pl-time').classList.toggle('active', !!w);
   document.body.classList.toggle('planning', !!state.dest);
   requestAnimationFrame(() => {
@@ -920,14 +920,47 @@ function toLocalInput(d) {
 let timeKind = 'dep', sheetBeforeTime = null;
 function setTimeKind(k) {
   timeKind = k;
+  $('#time-hint').textContent = k === 'arr' ? 'Pokażę połączenia, którymi zdążysz na tę godzinę' : 'Pokażę połączenia od tej godziny i późniejsze';
   const btns = [...document.querySelectorAll('#time-kind button')];
   btns.forEach((b) => b.classList.toggle('active', b.dataset.k === k));
   $('#time-kind .seg-thumb').style.transform = `translateX(${k === 'arr' ? 100 : 0}%)`;
 }
+// Wybór pory: dzień (dziś/jutro/…) + godzina; wyszukiwanie „od tej godziny”
+let timeDay = 0;
+const DAY_N = ['Dziś', 'Jutro', 'Pojutrze'];
+function renderTimeDays() {
+  const box = $('#time-days');
+  box.innerHTML = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    const n = DAY_N[i] || d.toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric' });
+    return `<button class="chip${i === timeDay ? ' active' : ''}" data-d="${i}">${n}</button>`;
+  }).join('');
+  box.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { timeDay = +b.dataset.d; renderTimeDays(); }));
+}
+function renderTimeQuick() {
+  const q = [['Za 15 min', 15], ['Za 30 min', 30], ['Za 1 h', 60], ['Za 2 h', 120], ['6:00', '06:00'], ['8:00', '08:00'], ['12:00', '12:00'], ['16:00', '16:00'], ['20:00', '20:00']];
+  $('#time-quick').innerHTML = q.map(([n, v]) => `<button class="chip" data-v="${v}">${n}</button>`).join('');
+  $('#time-quick').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
+    const v = b.dataset.v;
+    if (v.includes(':')) { $('#time-input').value = v; if (timeDay === 0 && v < `${pad2t(new Date().getHours())}:${pad2t(new Date().getMinutes())}`) { timeDay = 1; renderTimeDays(); } }
+    else { const d = new Date(Date.now() + +v * 60000); timeDay = Math.round((new Date(d).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000); $('#time-input').value = `${pad2t(d.getHours())}:${pad2t(d.getMinutes())}`; renderTimeDays(); }
+  }));
+}
+const pad2t = (n) => String(n).padStart(2, '0');
+function pickedTime() {
+  const v = $('#time-input').value;
+  if (!v) return null;
+  const [h, m] = v.split(':').map(Number);
+  const d = new Date(); d.setDate(d.getDate() + timeDay); d.setHours(h, m || 0, 0, 0);
+  return d;
+}
 $('#pl-time').addEventListener('click', () => {
   sheetBeforeTime = visibleSheet();
   setTimeKind(state.arriveBy ? 'arr' : 'dep');
-  $('#time-input').value = toLocalInput(state.when || new Date());
+  const w = state.when || new Date();
+  timeDay = Math.max(0, Math.round((new Date(w).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000));
+  $('#time-input').value = `${pad2t(w.getHours())}:${pad2t(w.getMinutes())}`;
+  renderTimeDays(); renderTimeQuick();
   showSheet('#sheet-time');
 });
 document.querySelectorAll('#time-kind button').forEach((b) => b.addEventListener('click', () => setTimeKind(b.dataset.k)));
@@ -937,8 +970,7 @@ $('#time-now').addEventListener('click', () => {
   if (state.dest) plan(); else showSheet(sheetBeforeTime);
 });
 $('#time-ok').addEventListener('click', () => {
-  const v = $('#time-input').value;
-  state.when = v ? new Date(v) : null;
+  state.when = pickedTime();
   state.arriveBy = timeKind === 'arr' && !!state.when;
   updatePlanner();
   if (state.dest) plan(); else showSheet(sheetBeforeTime);
@@ -2523,7 +2555,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

@@ -125,13 +125,17 @@
   <!-- Godzina -->
   <section class="sheet" id="sheet-time" hidden>
     <div class="grabber"></div>
-    <div class="route-head"><div class="route-titles"><h2>Kiedy?</h2></div></div>
+    <div class="route-head"><div class="route-titles"><h2>Kiedy?</h2><p class="muted" id="time-hint">Pokażę połączenia od tej godziny i późniejsze</p></div></div>
     <div class="segmented two" id="time-kind">
       <span class="seg-thumb"></span>
-      <button data-k="dep" class="active">Odjazd</button>
-      <button data-k="arr">Przyjazd</button>
+      <button data-k="dep" class="active">Odjazd od</button>
+      <button data-k="arr">Przyjazd do</button>
     </div>
-    <input type="datetime-local" id="time-input" class="time-input">
+    <div class="chips time-days" id="time-days"></div>
+    <div class="time-row">
+      <input type="time" id="time-input" class="time-input" step="300">
+    </div>
+    <div class="chips time-quick" id="time-quick"></div>
     <div class="actions">
       <button class="btn secondary" id="time-now">Teraz</button>
       <button class="btn primary" id="time-ok">Gotowe</button>
@@ -280,6 +284,10 @@
         <span>Pojazdy na żywo na mapie</span>
         <input type="checkbox" class="switch" id="set-live">
       </label>
+      <label class="row">
+        <span>Pogoda na mapie w nawigacji</span>
+        <input type="checkbox" class="switch" id="set-navwx">
+      </label>
     </div>
     <p class="fine left" id="voice-hint">Najlepiej brzmią głosy <b>Premium</b> i <b>Ulepszone</b>. Na iPhonie pobierz taki głos: Ustawienia → Dostępność → Treści mówione → Głosy → Polski. Wybierz głos ze strzałką pobierania, a potem wróć tutaj i wybierz go z listy.</p>
     <p class="fine">Powiadomienia: odjazd, wysiadanie za 2 stacje, zmiana opóźnienia, przyjazd. Na iPhonie działają po dodaniu aplikacji do ekranu głównego i gdy jest otwarta (w trakcie nawigacji ekran nie gaśnie).</p>
@@ -311,6 +319,8 @@
   <!-- Nawigacja -->
   <div id="nav" hidden>
     <canvas id="focus"></canvas>
+    <canvas id="wx-fx" hidden></canvas>
+    <button class="nav-wx" id="nav-wx" hidden aria-label="Pogoda"><span id="nav-wx-i"></span><b id="nav-wx-t"></b><small id="nav-wx-d"></small></button>
     <div class="nav-zoom" id="nav-zoom">
       <button id="nav-zoom-in" aria-label="Przybliż"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       <div class="fab-sep"></div>
@@ -434,5 +444,6 @@
   <script src="js/shops.js"></script>
   <script src="js/traffic.js"></script>
   <script src="js/navstyle.js"></script>
+  <script src="js/navweather.js"></script>
 </body>
 </html>

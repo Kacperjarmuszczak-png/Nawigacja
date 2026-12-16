@@ -1141,3 +1141,28 @@ body:not(.planning) .planner { display: none; }
 .p-pill .a { left: 22%; right: 22%; top: 6%; height: 9%; border-radius: 10px; }
 .p-zen .a { left: 6%; bottom: 18%; width: 34%; height: 10%; }
 .ns-prev .b { display: none; }
+
+/* ---------- Wybór pory ---------- */
+.time-days, .time-quick { overflow-x: auto; padding: 10px 0 2px; scrollbar-width: none; }
+.time-days::-webkit-scrollbar, .time-quick::-webkit-scrollbar { display: none; }
+.time-quick { margin-bottom: 14px; padding-bottom: 4px; }
+.time-row { display: flex; justify-content: center; margin-top: 10px; }
+.time-row .time-input { width: 100%; text-align: center; font-size: 34px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.empty-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+
+/* Pogoda w nawigacji */
+#wx-fx { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+.nav-wx { position: absolute; right: 12px; top: calc(var(--puck-y, 67%) - 250px); z-index: 4; height: 40px; padding: 0 12px 0 9px; border-radius: 20px;
+  display: flex; align-items: center; gap: 5px; color: #fff; font: 600 15px/1 -apple-system, system-ui, sans-serif;
+  background: rgba(20, 22, 28, 0.72); backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 6px 20px rgba(0, 0, 0, 0.35); }
+.nav-wx span { font-size: 18px; }
+.nav-wx small { font-size: 12px; font-weight: 500; color: rgba(235, 235, 245, 0.62); }
+.nav-wx.warn small { color: #ffd60a; }
+#nav:not(.map-view) .nav-wx, #nav.overview .nav-wx { display: none; }
+/* mokra nawierzchnia / szron: lekko chłodniejsza, ciemniejsza scena */
+#nav.map-view.wx-rain::after, #nav.map-view.wx-storm::after, #nav.map-view.wx-snow::after, #nav.map-view.wx-cloud::after {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+#nav.map-view.wx-rain::after, #nav.map-view.wx-storm::after { background: linear-gradient(180deg, rgba(40, 55, 80, 0.32), rgba(20, 30, 45, 0.12) 60%, transparent); }
+#nav.map-view.wx-snow::after { background: linear-gradient(180deg, rgba(220, 230, 245, 0.18), rgba(200, 215, 235, 0.06) 60%, transparent); }
+#nav.map-view.wx-cloud::after { background: linear-gradient(180deg, rgba(60, 64, 74, 0.22), transparent 55%); }
