@@ -59,6 +59,29 @@ function satBuildings(map, on) {
   }
 }
 
+// Na zdjęciu tylko najważniejsze punkty (dworce, duże obiekty) – bez gąszczu ikon sklepów i przystanków
+const SAT_POI = { filter: undefined, hid: [] };
+function satPoi(map, on) {
+  if (map.getLayer('poi')) {
+    if (on) {
+      if (SAT_POI.filter === undefined) SAT_POI.filter = map.getFilter('poi') || null;
+      const keep = ['any', ['<=', ['coalesce', ['get', 'rank'], 30], 2], ['==', ['get', 'class'], 'railway']];
+      map.setFilter('poi', SAT_POI.filter ? ['all', SAT_POI.filter, keep] : keep);
+    } else if (SAT_POI.filter !== undefined) {
+      map.setFilter('poi', SAT_POI.filter);
+      SAT_POI.filter = undefined;
+    }
+  }
+  if (on) {
+    const ids = ['tram-stop', 'tram-stop-name'].filter((id) => map.getLayer(id) && (map.getLayoutProperty(id, 'visibility') ?? 'visible') !== 'none');
+    ids.forEach((id) => map.setLayoutProperty(id, 'visibility', 'none'));
+    SAT_POI.hid = [...new Set(SAT_POI.hid.concat(ids))];
+  } else {
+    SAT_POI.hid.forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'visible'));
+    SAT_POI.hid = [];
+  }
+}
+
 function satApply() {
   const map = state.map;
   document.body.classList.toggle('satellite', SAT.on);
@@ -79,6 +102,7 @@ function satApply() {
       }
       map.setTerrain({ source: 'dem', exaggeration: 1.5 });
       satBuildings(map, true);
+      satPoi(map, true);
       map.setMaxZoom(19);
     } else {
       map.setLayoutProperty('sat', 'visibility', 'none');
@@ -86,6 +110,7 @@ function satApply() {
       SAT.hidden = [];
       map.setTerrain(null);
       satBuildings(map, false);
+      satPoi(map, false);
       map.setMaxZoom(22);
     }
   } catch (e) { console.warn('satelita', e); }
