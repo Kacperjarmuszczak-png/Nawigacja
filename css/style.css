@@ -1381,28 +1381,14 @@ body.satellite .fab#btn-sat, #nav-sat.active { color: var(--accent); }
 .tis-neumorph .ti-search { box-shadow: inset 3px 3px 7px rgba(0, 0, 0, 0.5), inset -3px -3px 7px rgba(255, 255, 255, 0.05); }
 .tis-neumorph .ti-chip:active, .tis-neumorph .ti-btn:active { box-shadow: inset 3px 3px 7px rgba(0, 0, 0, 0.5), inset -3px -3px 7px rgba(255, 255, 255, 0.05); }
 
-/* ---------- Nawigacja w stylu wyspy ---------- */
-#nav.nis-dynamic { --nv-bg: #000; --nv-fg: #fff; --nv-sub: rgba(255, 255, 255, 0.55); --nv-edge: 0 8px 24px rgba(0, 0, 0, 0.5); --nv-blur: none; }
-#nav.nis-card, #nav.nis-dock { --nv-bg: linear-gradient(180deg, #2c2e38, #1a1b22); --nv-fg: #fff; --nv-sub: rgba(235, 235, 245, 0.55); --nv-edge: 0 10px 26px rgba(0, 0, 0, 0.45), inset 0 0.5px 0 rgba(255, 255, 255, 0.14); --nv-blur: none; }
-#nav.nis-neon { --nv-bg: rgba(14, 16, 20, 0.88); --nv-fg: #fff; --nv-sub: rgba(235, 235, 245, 0.55); --nv-edge: 0 0 0 1.5px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); --nv-blur: blur(18px); }
-#nav.nis-light { --nv-bg: rgba(246, 246, 250, 0.92); --nv-fg: #1c1c1e; --nv-sub: rgba(60, 60, 67, 0.6); --nv-edge: 0 10px 28px rgba(0, 0, 0, 0.25); --nv-blur: blur(24px) saturate(180%); }
-#nav.nis-color { --nv-bg: linear-gradient(135deg, color-mix(in srgb, var(--accent) 85%, #000), #5e5ce6 60%, #bf5af2); --nv-fg: #fff; --nv-sub: rgba(255, 255, 255, 0.75); --nv-edge: 0 12px 30px color-mix(in srgb, var(--accent) 30%, rgba(0, 0, 0, 0.45)); --nv-blur: none; --accent: #fff; }
-#nav.nis-aurora { --nv-bg: rgba(12, 14, 20, 0.9); --nv-fg: #fff; --nv-sub: rgba(235, 235, 245, 0.55); --nv-edge: 0 0 0 1.5px #64d2ff, 0 0 18px rgba(191, 90, 242, 0.4); --nv-blur: blur(18px); }
-#nav.nis-frost { --nv-bg: rgba(210, 220, 235, 0.34); --nv-fg: #fff; --nv-sub: rgba(255, 255, 255, 0.8); --nv-edge: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 14px 34px rgba(0, 0, 0, 0.3); --nv-blur: blur(40px) saturate(200%) brightness(1.1); }
-#nav.nis-mono { --nv-bg: #000; --nv-fg: #fff; --nv-sub: rgba(255, 255, 255, 0.55); --nv-edge: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 10px 26px rgba(0, 0, 0, 0.5); --nv-blur: none; --accent: #fff; --accent-light: #fff; }
-#nav.nis-terminal { --nv-bg: rgba(0, 0, 0, 0.92); --nv-fg: #30d158; --nv-sub: rgba(48, 209, 88, 0.7); --nv-edge: inset 0 0 0 1px #30d158, 0 0 18px rgba(48, 209, 88, 0.25); --nv-blur: none; --accent: #30d158; }
-#nav.nis-pastel { --nv-bg: linear-gradient(135deg, rgba(255, 228, 240, 0.95), rgba(222, 236, 255, 0.95) 55%, rgba(226, 250, 236, 0.95)); --nv-fg: #3a3a4a; --nv-sub: rgba(58, 58, 74, 0.6); --nv-edge: 0 10px 28px rgba(0, 0, 0, 0.22); --nv-blur: none; }
-#nav.nis-outline { --nv-bg: rgba(0, 0, 0, 0.28); --nv-fg: #fff; --nv-sub: rgba(255, 255, 255, 0.7); --nv-edge: inset 0 0 0 1.5px rgba(255, 255, 255, 0.75); --nv-blur: blur(6px); }
-#nav.nis-neumorph { --nv-bg: #262a33; --nv-fg: #fff; --nv-sub: rgba(235, 235, 245, 0.5); --nv-edge: 6px 6px 14px rgba(0, 0, 0, 0.5), -3px -3px 10px rgba(255, 255, 255, 0.05); --nv-blur: none; }
-
-#nav:is(.nis-dynamic, .nis-card, .nis-dock, .nis-neon, .nis-light, .nis-color, .nis-aurora, .nis-frost, .nis-mono, .nis-terminal, .nis-pastel, .nis-outline, .nis-neumorph)
-  :is(.isl-pill, .isl-panel, .mtile, .nav-wx, .nav-zoom, .speed-now, .cur-street, .stats, .end-btn, .mcard, .lanes-box) {
-  background: var(--nv-bg); color: var(--nv-fg); box-shadow: var(--nv-edge);
-  -webkit-backdrop-filter: var(--nv-blur); backdrop-filter: var(--nv-blur);
+/* ---------- Nawigacja: ten sam szklany wygląd co wyspa i przyciski na ekranie startowym ---------- */
+#nav[id] :is(.isl-pill, .isl-panel, .mtile, .nav-wx, .nav-zoom, .speed-now, .cur-street, .stats, .end-btn, .mcard, .lanes-box) {
+  background: rgba(28, 30, 38, 0.72); color: var(--text);
+  -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 14px 40px rgba(0, 0, 0, 0.35);
 }
-#nav:is(.nis-dynamic, .nis-card, .nis-dock, .nis-neon, .nis-light, .nis-color, .nis-aurora, .nis-frost, .nis-mono, .nis-terminal, .nis-pastel, .nis-outline, .nis-neumorph) :is(.nav-zoom button, .speed-now b, .stat b) { color: var(--nv-fg, inherit); }
-#nav:is(.nis-dynamic, .nis-card, .nis-dock, .nis-neon, .nis-light, .nis-color, .nis-aurora, .nis-frost, .nis-mono, .nis-terminal, .nis-pastel, .nis-outline, .nis-neumorph) :is(.stat > span, .stat svg, .mt-cap, .nav-wx small, .speed-now small) { color: var(--nv-sub, inherit); }
-#nav:is(.nis-dynamic, .nis-card, .nis-dock, .nis-neon, .nis-light, .nis-color, .nis-aurora, .nis-frost, .nis-mono, .nis-terminal, .nis-pastel, .nis-outline, .nis-neumorph) .stat + .stat { box-shadow: -0.5px 0 0 color-mix(in srgb, var(--nv-fg, #fff) 15%, transparent); }
-#nav.nis-terminal :is(.isl-pill, .mtile, .nav-wx, .nav-zoom, .speed-now, .cur-street, .stats, .end-btn) { font-family: ui-monospace, "SF Mono", Menlo, monospace; border-radius: 12px; }
-#nav.nis-terminal .stats, #nav.nis-terminal .mtile { border-radius: 14px; }
-#nav.nis-light .nav-wx.warn small, #nav.nis-pastel .nav-wx.warn small { color: #c77c00; }
+#nav .isl-panel { background: rgba(28, 30, 38, 0.92); }
+#nav :is(.stat > span, .stat svg, .mt-cap, .speed-now small) { color: rgba(235, 235, 245, 0.6); }
+#nav .stat + .stat { box-shadow: -0.5px 0 0 rgba(255, 255, 255, 0.12); }
+#nav .isl-dot, #nav .end-btn i, #nav .mt-prog i { box-shadow: none; }
+#nav .mt-ic { filter: none; }
