@@ -1212,3 +1212,99 @@ body.home-mini .fab-sep { width: 0.5px; height: auto; margin: 14px 0; }
 body.home-mini .fab { width: 58px; height: 54px; }
 /* satelita */
 body.satellite .fab#btn-sat, #nav-sat.active { color: var(--accent); }
+
+/* ---------- 10 stylów wyspy ---------- */
+.top-island { transition: width 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), border-radius 0.35s, padding 0.3s; }
+.ti-toggle { display: none; }
+.ti-toggle svg { transition: transform 0.3s; }
+.top-island.foldable .ti-toggle { display: grid; }
+.top-island.foldable.open .ti-toggle svg { transform: rotate(180deg); }
+.top-island.foldable:not(.open) .ti-chips { display: none; }
+
+/* 2. Kapsuła */
+.tis-capsule { left: 50%; right: auto; transform: translateX(-50%); width: min(92vw, 360px); padding: 5px; border-radius: 27px; animation: none; }
+.tis-capsule .ti-search { height: 40px; }
+.tis-capsule .ti-btn { width: 40px; height: 40px; }
+.tis-capsule.open { width: calc(100vw - 20px); }
+
+/* 3. Dynamic Island */
+.tis-dynamic { left: 50%; right: auto; transform: translateX(-50%); width: 236px; padding: 4px; border-radius: 26px; background: #000;
+  -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: none; }
+.tis-dynamic .ti-search { height: 38px; background: transparent; padding: 0 6px 0 10px; color: #fff; font-weight: 600; font-size: 15px; }
+.tis-dynamic .ti-btn { width: 38px; height: 38px; background: rgba(255, 255, 255, 0.12); }
+.tis-dynamic .ti-set { display: none; }
+.tis-dynamic .ti-wx { height: 38px; font-size: 15px; }
+.tis-dynamic.open { width: calc(100vw - 20px); border-radius: 34px; padding: 8px; }
+.tis-dynamic.open .ti-set { display: grid; }
+.tis-dynamic .ti-chip { background: rgba(255, 255, 255, 0.1); }
+
+/* 4. Karta */
+.tis-card { padding: 12px; border-radius: 26px; background: linear-gradient(180deg, rgba(40, 42, 52, 0.96), rgba(24, 25, 32, 0.96)); }
+.tis-card .ti-chips { gap: 8px; margin-top: 12px; }
+.tis-card .ti-chip { flex-direction: column; justify-content: center; gap: 4px; width: 74px; height: 72px; padding: 6px 4px; border-radius: 18px; font-size: 12px; }
+.tis-card .ti-chip .ti-l { max-width: 66px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tis-card .ti-ic { width: 32px; height: 32px; border-radius: 16px; }
+
+/* 5. Ikony */
+.tis-icons .ti-chip { width: 46px; height: 46px; padding: 0; justify-content: center; border-radius: 23px; background: transparent; }
+.tis-icons .ti-chip .ti-l { display: none; }
+.tis-icons .ti-ic { width: 42px; height: 42px; border-radius: 21px; font-size: 16px; }
+.tis-icons .ti-ic svg { width: 20px; height: 20px; }
+.tis-icons .ti-chips { gap: 4px; }
+
+/* 6. Bąbelki */
+.tis-split { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; }
+.tis-split .ti-search, .tis-split .ti-btn, .tis-split .ti-wx, .tis-split .ti-chip {
+  background: rgba(28, 30, 38, 0.72); -webkit-backdrop-filter: blur(24px) saturate(170%); backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 8px 22px rgba(0, 0, 0, 0.3); }
+.tis-split .ti-search { height: 48px; border-radius: 24px; }
+.tis-split .ti-btn { width: 48px; height: 48px; border-radius: 24px; }
+.tis-split .ti-wx { height: 48px; padding: 0 12px; border-radius: 24px; }
+.tis-split .ti-chip { height: 40px; border-radius: 20px; }
+
+/* 7. Neon */
+.tis-neon { background: rgba(14, 16, 20, 0.82);
+  box-shadow: 0 0 0 1.5px var(--accent), 0 0 22px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 18px color-mix(in srgb, var(--accent) 14%, transparent); }
+.tis-neon .ti-search svg, .tis-neon .ti-btn { color: var(--accent); }
+.tis-neon .ti-chip { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* 8. Jasna */
+.tis-light { background: rgba(246, 246, 250, 0.84); box-shadow: 0 12px 34px rgba(0, 0, 0, 0.28); }
+.tis-light .ti-search { background: rgba(0, 0, 0, 0.06); color: rgba(60, 60, 67, 0.7); }
+.tis-light .ti-search svg { color: rgba(60, 60, 67, 0.8); }
+.tis-light .ti-btn { background: rgba(0, 0, 0, 0.06); color: #1c1c1e; }
+.tis-light .ti-wx { color: #1c1c1e; }
+.tis-light .ti-chip { background: rgba(0, 0, 0, 0.05); color: #1c1c1e; }
+.tis-light .ti-chip.tool:not(.board):not(.shops) .ti-ic { background: rgba(0, 0, 0, 0.08); color: #1c1c1e; }
+
+/* 9. Minimum */
+.tis-minimal { right: auto; padding: 5px; border-radius: 28px; }
+.tis-minimal .ti-search { flex: none; width: 46px; height: 46px; padding: 0; justify-content: center; border-radius: 23px; }
+.tis-minimal .ti-search span { display: none; }
+.tis-minimal .ti-btn { width: 46px; height: 46px; border-radius: 23px; }
+.tis-minimal .ti-set { display: none; }
+.tis-minimal .ti-wx { padding: 0 8px 0 2px; }
+.tis-minimal.open { right: 10px; }
+.tis-minimal.open .ti-search { flex: 1; width: auto; justify-content: flex-start; padding: 0 14px; }
+.tis-minimal.open .ti-search span { display: inline; }
+.tis-minimal.open .ti-set { display: grid; }
+
+/* 10. Kolor */
+.tis-color { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 85%, #000), #5e5ce6 60%, #bf5af2);
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--accent) 30%, rgba(0, 0, 0, 0.4)); }
+.tis-color .ti-search, .tis-color .ti-btn, .tis-color .ti-chip { background: rgba(255, 255, 255, 0.18); color: #fff; }
+.tis-color .ti-search svg { color: #fff; }
+.tis-color .ti-ic { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.5); }
+
+/* miniatury w ustawieniach */
+.ti-styles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.tis-opt { display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: 16px; background: var(--fill-2); text-align: left; box-shadow: inset 0 0 0 0.5px var(--hair); }
+.tis-opt.active { box-shadow: inset 0 0 0 2px var(--accent); }
+.tis-opt b { font-size: 14px; margin-top: 4px; }
+.tis-opt small { font-size: 11px; color: var(--muted); line-height: 1.25; }
+.tis-prev { position: relative; display: block; height: 70px; border-radius: 10px; overflow: hidden; pointer-events: none;
+  background: linear-gradient(160deg, #2b3446, #1a2a22 60%, #262b38); }
+.top-island.preview { position: absolute; top: 8px; left: 6px; right: auto; width: 380px; transform: scale(0.38); transform-origin: 0 0; animation: none; z-index: 0; }
+.top-island.preview.tis-capsule, .top-island.preview.tis-dynamic { left: 50%; transform: translateX(-50%) scale(0.38); transform-origin: 50% 0; width: 340px; }
+.top-island.preview.tis-dynamic { width: 236px; }
+.top-island.preview.tis-minimal { width: auto; }

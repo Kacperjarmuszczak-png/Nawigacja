@@ -4,6 +4,57 @@
 
 const HOME = { mini: true };
 
+// 10 stylów wyspy startowej
+const ISLAND_STYLES = [
+  { k: 'glass', n: 'Szkło', d: 'Przezroczysta tafla na całą szerokość' },
+  { k: 'capsule', n: 'Kapsuła', d: 'Wąska, wyśrodkowana; skróty po rozwinięciu', fold: true },
+  { k: 'dynamic', n: 'Dynamic Island', d: 'Czarna wyspa jak w iPhonie, rozwija się', fold: true },
+  { k: 'card', n: 'Karta', d: 'Pełna karta z dużymi kafelkami skrótów' },
+  { k: 'icons', n: 'Ikony', d: 'Same okrągłe ikony skrótów' },
+  { k: 'split', n: 'Bąbelki', d: 'Każdy element jako osobny bąbelek' },
+  { k: 'neon', n: 'Neon', d: 'Świecąca obwódka w kolorze akcentu' },
+  { k: 'light', n: 'Jasna', d: 'Biała, matowa tafla' },
+  { k: 'minimal', n: 'Minimum', d: 'Tylko lupa i pogoda; reszta po rozwinięciu', fold: true },
+  { k: 'color', n: 'Kolor', d: 'Barwny gradient w kolorze akcentu' },
+];
+let islandStyle = store.get('islandStyle', 'glass');
+if (!ISLAND_STYLES.some((x) => x.k === islandStyle)) islandStyle = 'glass';
+
+function applyIslandStyle() {
+  const el = $('#top-island');
+  const st = ISLAND_STYLES.find((x) => x.k === islandStyle);
+  ISLAND_STYLES.forEach((x) => el.classList.toggle('tis-' + x.k, x.k === islandStyle));
+  el.classList.toggle('foldable', !!st.fold);
+  if (!st.fold) el.classList.remove('open');
+  document.querySelectorAll('#ti-styles .tis-opt').forEach((b) => b.classList.toggle('active', b.dataset.k === islandStyle));
+}
+function setIslandStyle(k) {
+  islandStyle = k;
+  store.set('islandStyle', k);
+  applyIslandStyle();
+  renderIslandPreviews();
+}
+// miniatury: prawdziwa wyspa w pomniejszeniu, więc podgląd zawsze zgadza się z wyglądem
+function renderIslandPreviews() {
+  const box = $('#ti-styles');
+  if (!box) return;
+  if (!box.children.length) {
+    box.innerHTML = ISLAND_STYLES.map((x) => `<button class="tis-opt" data-k="${x.k}"><span class="tis-prev"></span><b>${x.n}</b><small>${x.d}</small></button>`).join('');
+    box.querySelectorAll('.tis-opt').forEach((b) => b.addEventListener('click', () => setIslandStyle(b.dataset.k)));
+  }
+  if (!$('#ti-chips').children.length) renderIsland();
+  box.querySelectorAll('.tis-opt').forEach((b) => {
+    const c = $('#top-island').cloneNode(true);
+    c.removeAttribute('id'); c.hidden = false;
+    c.querySelectorAll('[id]').forEach((e) => e.removeAttribute('id'));
+    c.className = 'top-island preview tis-' + b.dataset.k + (ISLAND_STYLES.find((x) => x.k === b.dataset.k).fold ? ' foldable' : '');
+    const pv = b.querySelector('.tis-prev');
+    pv.innerHTML = '';
+    pv.appendChild(c);
+    b.classList.toggle('active', b.dataset.k === islandStyle);
+  });
+}
+
 function homeMiniActive() {
   return HOME.mini && visibleSheet() === '#sheet-home' && !state.nav && !document.body.classList.contains('planning') && $('#resume').hidden;
 }
@@ -41,6 +92,12 @@ function renderIsland() {
   if (!f.home) fav('home', 'Dom', svg(FAV_ICONS.home), 'home add', null);
   box.appendChild(islandChip('Odjazdy', svg('<rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5"/>'), 'tool board', () => $('#home-boards-btn').click()));
   box.appendChild(islandChip('Sklepy', svg('<path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/>'), 'tool shops', () => $('#home-shops-btn').click()));
+  box.appendChild(islandChip('Styl', svg('<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="4" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/>'), 'tool style', () => {
+    const i = ISLAND_STYLES.findIndex((x) => x.k === islandStyle);
+    const next = ISLAND_STYLES[(i + 1) % ISLAND_STYLES.length];
+    setIslandStyle(next.k);
+    toast(`Wyspa: ${next.n}`, 1300);
+  }));
   box.appendChild(islandChip('Więcej', svg('<circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/>'), 'tool more', () => { HOME.mini = false; homeRefresh(); }));
 }
 
@@ -51,7 +108,9 @@ startNav = ((orig) => function (...a) { const r = orig.apply(this, a); homeRefre
 stopNav = ((orig) => function (...a) { HOME.mini = true; const r = orig.apply(this, a); homeRefresh(); return r; })(stopNav);
 
 $('#ti-search').addEventListener('click', () => openPicker('to'));
-$('#ti-settings').addEventListener('click', () => $('#btn-settings').click());
+$('#ti-settings').addEventListener('click', () => { renderIslandPreviews(); $('#btn-settings').click(); });
+$('#ti-toggle').addEventListener('click', () => $('#top-island').classList.toggle('open'));
+$('#btn-settings').addEventListener('click', () => renderIslandPreviews());
 
 // zwinięcie pełnego panelu (gest w dół / dotknięcie uchwytu) = powrót do wyspy
 new MutationObserver(() => {
@@ -75,4 +134,5 @@ new MutationObserver(() => {
   if (want !== document.body.classList.contains('home-mini')) homeRefresh();
 }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
+applyIslandStyle();
 homeRefresh();

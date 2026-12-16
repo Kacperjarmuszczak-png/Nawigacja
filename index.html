@@ -44,7 +44,8 @@
         <span>Dokąd jedziemy?</span>
       </button>
       <span class="ti-wx" id="ti-wx" hidden><span id="ti-wx-i"></span><b id="ti-wx-t"></b></span>
-      <button class="ti-btn" id="ti-settings" aria-label="Ustawienia"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg></button>
+      <button class="ti-btn ti-toggle" id="ti-toggle" aria-label="Rozwiń wyspę"><svg viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg></button>
+      <button class="ti-btn ti-set" id="ti-settings" aria-label="Ustawienia"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg></button>
     </div>
     <div class="ti-chips" id="ti-chips"></div>
   </div>
@@ -306,6 +307,9 @@
     </div>
     <p class="fine left" id="voice-hint">Najlepiej brzmią głosy <b>Premium</b> i <b>Ulepszone</b>. Na iPhonie pobierz taki głos: Ustawienia → Dostępność → Treści mówione → Głosy → Polski. Wybierz głos ze strzałką pobierania, a potem wróć tutaj i wybierz go z listy.</p>
     <p class="fine">Powiadomienia: odjazd, wysiadanie za 2 stacje, zmiana opóźnienia, przyjazd. Na iPhonie działają po dodaniu aplikacji do ekranu głównego i gdy jest otwarta (w trakcie nawigacji ekran nie gaśnie).</p>
+    <div class="group-title">Wygląd wyspy u góry</div>
+    <div class="ti-styles" id="ti-styles"></div>
+    <p class="fine left">Styl wyspy zmienisz też szybko przyciskiem „Styl” na końcu skrótów w wyspie.</p>
     <div class="group-title">Wygląd nawigacji</div>
     <div class="nav-styles" id="nav-styles"></div>
     <p class="fine left">Styl można też zmienić w czasie jazdy: rozwiń wyspę u góry i stuknij „Styl”.</p>
