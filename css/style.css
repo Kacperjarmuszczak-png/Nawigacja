@@ -1453,3 +1453,4 @@ body.satellite .fab#btn-sat, #nav-sat.active { color: var(--accent); }
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, rgba(30, 30, 34, 0.9)), rgba(26, 26, 30, 0.9) 60%, color-mix(in srgb, var(--accent) 22%, rgba(30, 30, 34, 0.9)));
   box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1); }
 .fd-end::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--accent); }
+body.satellite #btn-3d { display: none; }
