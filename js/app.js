@@ -504,6 +504,7 @@ function startGeo() {
       };
       onFixHeading(p);
       updateMeMarker();
+      if (first) setTimeout(refreshCountry, 1500);
       updateWeather();
       if (first && !$('#sheet-home').hidden) renderHome();
       if (first && state.map && !state.route) {
@@ -611,11 +612,31 @@ function dedupePlaces(list) {
   return out;
 }
 
+// Kraj, w którym jesteś: podpowiedzi adresów tylko z niego (ustalany z GPS, zapamiętany)
+const CC = { cc: store.get('cc', 'pl'), at: store.get('ccAt', null), busy: false };
+async function refreshCountry() {
+  const h = state.here;
+  if (!h || CC.busy) return;
+  if (CC.at && haversine(CC.at, h) < 30000) return;
+  CC.busy = true;
+  try {
+    const p = new URLSearchParams({ format: 'jsonv2', lat: h.lat, lon: h.lon, zoom: 3, addressdetails: 1 });
+    const d = await (await fetch(NOMINATIM + 'reverse?' + p)).json();
+    const cc = d && d.address && d.address.country_code;
+    if (cc) {
+      CC.cc = cc; CC.at = { lat: h.lat, lon: h.lon };
+      store.set('cc', cc); store.set('ccAt', CC.at);
+    }
+  } catch {} finally { CC.busy = false; }
+}
+
 async function search(q) {
   searchAbort?.abort();
   searchAbort = new AbortController();
   const c = state.here || origin();
+  refreshCountry();
   const p = new URLSearchParams({ q, format: 'jsonv2', addressdetails: 1, limit: 8, 'accept-language': 'pl' });
+  if (CC.cc) p.set('countrycodes', CC.cc);
   p.set('viewbox', [c.lon - 0.6, c.lat + 0.4, c.lon + 0.6, c.lat - 0.4].join(','));
   try {
     const r = await fetch(NOMINATIM + 'search?' + p, { signal: searchAbort.signal });
@@ -2222,7 +2243,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

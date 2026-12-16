@@ -106,7 +106,7 @@ async function searchStops(q) {
     const list = await (await fetch(`${TR_API}geocode?${p}`)).json();
     if (req !== stopsReq) return;
     box.innerHTML = '';
-    const items = (Array.isArray(list) ? list : []).filter((x) => x.type === 'STOP').slice(0, 15).map((x) => {
+    const items = (Array.isArray(list) ? list : []).filter((x) => x.type === 'STOP' && (!x.country || typeof CC === 'undefined' || !CC.cc || x.country.toLowerCase() === CC.cc)).slice(0, 15).map((x) => {
       const areas = x.areas || [];
       const city = (areas.find((a) => a.default) || areas[areas.length - 1] || {}).name || '';
       return stopRow({ id: x.id, name: x.name, lat: x.lat, lon: x.lon, modes: x.modes || [], near: !isRailStop(x) }, city);
