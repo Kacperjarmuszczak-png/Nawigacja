@@ -1352,7 +1352,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const SIM_SPEED = { car: 16, bike: 5.5, foot: 1.6 }; // m/s
 // widoki kamery w nawigacji: pochylenie i przybliżenie względem podstawowego
 const NAV_VIEWS = {
-  drive: { pitch: 77, dz: 1.15, ic: '3D+', n: 'Za autem', t: 'Widok za autem' },
+  drive: { pitch: 77, dz: 1.15, ic: '3D+', n: 'Kierowcy', t: 'Widok kierowcy' },
   '3d': { pitch: 62, dz: 0, ic: '3D', n: 'Widok 3D', t: 'Widok 3D' },
   '2d': { pitch: 0, dz: -0.6, ic: '2D', n: 'Z góry', t: 'Widok z góry' },
 };
@@ -1443,7 +1443,6 @@ function stopNav() {
   try { wakeLock?.release(); } catch {}
   wakeLock = null;
   setNavTheme(false);
-  clearLaneMap();
   if (state.route && state.route.mode !== 'transit') setRouteOnMap(state.route);
   if (state.map) {
     state.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
@@ -1568,7 +1567,9 @@ function navFrame(t) {
   } else if (!nav.sim) {
     nav.est += nav.speed * dt;
     nav.est += (nav.measured - nav.est) * Math.min(1, dt * 1.6);
-    nav.d = clamp(nav.est, 0, route.total);
+    // bez cofania się strzałki przy drobnych skokach GPS – ruch zawsze płynnie do przodu
+    const nd = clamp(nav.est, 0, route.total);
+    nav.d = nd < nav.d && nav.d - nd < 20 ? nav.d : nd;
   }
 
   // Kamera: wygładzony kierunek z wyprzedzeniem
@@ -1738,12 +1739,13 @@ function setNavTheme(on) {
   // Podczas jazdy wstęga ma szerokość pasa ruchu (w metrach), więc leży na jezdni jak w rzeczywistości
   const mw = (m, minPx) => ['interpolate', ['exponential', 2], ['zoom'], 12, minPx, 15, Math.max(minPx, m / mPerPx(15)), 21, m / mPerPx(21)];
   const W = on
-    ? { glow: mw(8, 14), line: mw(2.8, 7), core: mw(0.8, 2) }
+    ? { glow: mw(5, 10), line: mw(2.6, 6), core: mw(0.7, 2) }
     : { glow: zw([12, 18, 18, 18]), line: zw([12, 7, 18, 7]), core: zw([12, 2, 18, 2]) };
   if (map.getLayer('route-glow')) {
     map.setPaintProperty('route-glow', 'line-width', W.glow);
-    map.setPaintProperty('route-glow', 'line-blur', on ? mw(4, 8) : 12);
-    map.setPaintProperty('route-glow', 'line-opacity', on ? 0.6 : 0.55);
+    map.setPaintProperty('route-glow', 'line-blur', on ? mw(3, 6) : 12);
+    map.setPaintProperty('route-glow', 'line-opacity', on ? 0.35 : 0.55);
+    map.setPaintProperty('route-line', 'line-opacity', on ? 0.82 : 1);
     map.setPaintProperty('route-line', 'line-width', W.line);
     map.setPaintProperty('route-core', 'line-width', W.core);
     map.setPaintProperty('route-core', 'line-opacity', on ? 0.7 : 0.9);
@@ -1763,306 +1765,19 @@ function routeAhead(route, d) {
   return [route.fromXY(p.x, p.y), ...route.coords.slice(i + 1)];
 }
 
-/* ---------- Pasy ruchu na mapie przed skrzyżowaniem ---------- */
-
-const LM_BEFORE = 260;   // długość odcinka z pasami przed manewrem (m)
-const LM_RAMP = 80;      // na jakiej długości samochód zjeżdża na właściwy pas
-let laneImgs = false;
-
-function mppExpr(route, metres, minPx = 0) {
-  // wielkość w metrach -> piksele (skala zależna od zoomu)
-  const lat = route.coords[0][1] * Math.PI / 180;
-  const px = (z) => Math.max(minPx, metres / (40075016 * Math.cos(lat) / (512 * 2 ** z)));
-  return ['interpolate', ['exponential', 2], ['zoom'], 13, px(13), 21, px(21)];
-}
-
-// Strzałki jak malowane na jezdni: długi trzon + wypełniony grot (pole 32×56)
-const ROAD_ARROWS = {
-  straight: { body: 'M16 54V20', tip: [16, 3], a: -90 },
-  right: { body: 'M12 54V30Q12 19 23 19', tip: [31, 19], a: 0 },
-  left: { body: 'M20 54V30Q20 19 9 19', tip: [1, 19], a: 180 },
-  'slight right': { body: 'M13 54V36L22 21', tip: [28, 10], a: -60 },
-  'slight left': { body: 'M19 54V36L10 21', tip: [4, 10], a: -120 },
-  'sharp right': { body: 'M11 54V24L22 34', tip: [29, 41], a: 45 },
-  'sharp left': { body: 'M21 54V24L10 34', tip: [3, 41], a: 135 },
-  uturn: { body: 'M23 54V20Q23 8 15 8Q8 8 8 20V30', tip: [8, 44], a: 90 },
-};
-const ARROW_KEYS = Object.keys(ROAD_ARROWS);
-function laneArrowImage(key) {
-  const A = ROAD_ARROWS[key] || ROAD_ARROWS.straight, k = 3;
-  const c = document.createElement('canvas');
-  c.width = 32 * k; c.height = 56 * k;
-  const g = c.getContext('2d');
-  g.scale(k, k);
-  g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'butt'; g.lineJoin = 'round';
-  g.stroke(new Path2D(A.body));
-  const r = (A.a * Math.PI) / 180, [tx, ty] = A.tip, L = 13, Wd = 8;
-  const bx = tx - Math.cos(r) * L, by = ty - Math.sin(r) * L;
-  g.beginPath();
-  g.moveTo(tx, ty);
-  g.lineTo(bx - Math.sin(r) * Wd, by + Math.cos(r) * Wd);
-  g.lineTo(bx + Math.sin(r) * Wd, by - Math.cos(r) * Wd);
-  g.closePath(); g.fill();
-  return g.getImageData(0, 0, c.width, c.height);
-}
-
-function ensureLaneLayers(route) {
-  const map = state.map;
-  if (!map || !state.mapReady) return false;
-  if (map.getSource('lanes')) return true;
-  if (!laneImgs) {
-    for (const k of ARROW_KEYS) if (!map.hasImage('lane-' + k)) map.addImage('lane-' + k, laneArrowImage(k), { sdf: true, pixelRatio: 3 });
-    laneImgs = true;
-  }
-  const a = accent();
-  const before = map.getLayer('route-glow') ? 'route-glow' : undefined;
-  map.addSource('lanes', { type: 'geojson', data: emptyFC() });
-  map.addSource('lane-arrows', { type: 'geojson', data: emptyFC() });
-  map.addLayer({ id: 'lane-band', type: 'fill', source: 'lanes', filter: ['==', ['get', 'k'], 'band'],
-    paint: { 'fill-color': ['get', 'c'], 'fill-opacity': 1 } }, before);
-  map.addLayer({ id: 'lane-target', type: 'fill', source: 'lanes', filter: ['==', ['get', 'k'], 'target'],
-    paint: { 'fill-color': a.c, 'fill-opacity': 0.13 } }, before);
-  map.addLayer({ id: 'lane-zebra', type: 'fill', source: 'lanes', filter: ['==', ['get', 'k'], 'zebra'],
-    paint: { 'fill-color': '#d9d9e0', 'fill-opacity': 0.7 } }, before);
-  const paintLine = (m, min, extra = {}) => ({ 'line-color': '#e2e2e8', 'line-width': mppExpr(route, m, min), 'line-opacity': 0.85, ...extra });
-  map.addLayer({ id: 'lane-div', type: 'line', source: 'lanes', filter: ['==', ['get', 'k'], 'div'],
-    paint: paintLine(0.15, 1.2, { 'line-dasharray': [6, 8] }) }, before);
-  map.addLayer({ id: 'lane-solid', type: 'line', source: 'lanes', filter: ['==', ['get', 'k'], 'solid'],
-    layout: { 'line-join': 'round' }, paint: paintLine(0.15, 1.2) }, before);
-  map.addLayer({ id: 'lane-stop', type: 'line', source: 'lanes', filter: ['==', ['get', 'k'], 'stop'],
-    paint: paintLine(0.5, 2) }, before);
-  map.addLayer({ id: 'lane-arrow', type: 'symbol', source: 'lane-arrows',
-    layout: {
-      'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'rot'],
-      'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map',
-      'icon-allow-overlap': true, 'icon-ignore-placement': true,
-      'icon-size': mppExpr(route, 7.5 / 56),
-    },
-    paint: { 'icon-color': ['case', ['get', 'ok'], '#ffffff', '#8a8a94'], 'icon-opacity': ['case', ['get', 'ok'], 0.95, 0.75] } });
-  return true;
-}
+/* ---------- Trasa przed autem ----------
+   Linia trasy leży dokładnie na osi prawdziwej ulicy (geometria z OSM), bez
+   dorysowanych pasów i bocznych przesunięć — oznakowanie jezdni pochodzi
+   z samej mapy, więc zawsze zgadza się z rzeczywistą ulicą. Pasy do wyboru
+   pokazuje okienko pasów nad mapą. */
 
 const lateral = (route, s, o) => {
   const p = pointAt(route, s), h = bearingAt(route, s - 3, s + 3);
   return route.fromXY(p.x + Math.cos(h) * o, p.y - Math.sin(h) * o);
 };
-// Linia równoległa do trasy, przesunięta w bok o off(s) metrów (+ = w prawo)
-function offsetLine(route, s0, s1, off, step = 4) {
-  const out = [], n = Math.max(1, Math.ceil((s1 - s0) / step));
-  for (let i = 0; i <= n; i++) { const s = s0 + ((s1 - s0) * i) / n; out.push(lateral(route, s, off(s))); }
-  return out;
-}
-
-// Jaka naprawdę jest ulica w danym miejscu trasy (klasa, jednokierunkowa?) – z kafelków mapy
-const ROAD_IDS = ['road-motorway', 'road-primary', 'road-secondary', 'road-minor', 'road-service'];
-function roadAt(route, s) {
-  const map = state.map;
-  const ids = ROAD_IDS.filter((id) => map.getLayer(id));
-  if (!ids.length || typeof ROAD_M === 'undefined') return null; // styl zapasowy – brak danych
-  const pt = map.project(lateral(route, s, 0));
-  if (pt.x < 0 || pt.y < 0 || pt.x > innerWidth || pt.y > innerHeight) return undefined;
-  const fs = map.queryRenderedFeatures([[pt.x - 6, pt.y - 6], [pt.x + 6, pt.y + 6]], { layers: ids });
-  const f = fs.find((x) => ROAD_CLASS[x.properties.class]);
-  if (!f) return undefined;
-  const ow = f.properties.oneway;
-  const k = ROAD_CLASS[f.properties.class];
-  return { k, oneway: ow === 1 || ow === -1 || ow === '1' || ow === '-1', color: (NAV_PAINT['road-' + k] || [])[1] || '#2d2d33' };
-}
-
-function laneGeometry(route, j, road, ti) {
-  const st = route.steps[j], n = st.lanes.length;
-  const prevAt = j > 0 ? route.steps[j - 1].at : 0;
-  // Kolejność jak na prawdziwym wlocie: pasy -> linia zatrzymania -> przejście -> jezdnia poprzeczna
-  const zEnd = st.at - ti.crossHalf - 1, zStart = zEnd - 4, stop = zStart - 1.5;
-  const s0 = Math.max(prevAt + 5, st.at - LM_BEFORE);
-  if (stop - s0 < 40) return null;
-  const R = road && ROAD_M[road.k];
-  const twoWay = !!(R && !road.oneway);
-  // Szerokość pasa z prawdziwej szerokości jezdni (jak się nie mieści – jezdnia się poszerza, jak przed skrzyżowaniami)
-  const W = R ? clamp((twoWay ? R.tw / 2 : R.ow) / n, 2.8, 3.5) : 3.2;
-  const base = twoWay ? 0.35 : -(n * W) / 2; // dwukierunkowa: nasze pasy na prawej połowie, za osią
-  const x = (i) => base + i * W;
-  const feats = [];
-  const F = (k, geometry, extra) => feats.push({ type: 'Feature', properties: { k, ...extra }, geometry });
-  const line = (k, off, a = s0, b = stop) => F(k, { type: 'LineString', coordinates: offsetLine(route, a, b, () => off) });
-  const poly = (k, o1, o2, a, b, extra) => {
-    const L = offsetLine(route, a, b, () => o1, 2), Rr = offsetLine(route, a, b, () => o2, 2).reverse();
-    F(k, { type: 'Polygon', coordinates: [[...L, ...Rr, L[0]]] }, extra);
-  };
-  // Nawierzchnia naszych pasów (przykrywa ogólne linie z mapy)
-  poly('band', x(0) - 0.1, x(n) + 0.1, s0, stop, { c: road ? road.color : '#2d2d33' });
-  const v = st.lanes.map((l, i) => (l.valid ? i : -1)).filter((i) => i >= 0);
-  const allOk = v.length === n;
-  if (!allOk) poly('target', x(v[0]) + 0.3, x(v[v.length - 1] + 1) - 0.3, s0 + LM_RAMP, stop);
-  // Linie między pasami: przerywane, ostatnie 25 m przed skrzyżowaniem ciągłe
-  const solidFrom = Math.max(s0, stop - 25);
-  for (let i = 1; i < n; i++) { line('div', x(i), s0, solidFrom); line('solid', x(i), solidFrom, stop); }
-  // Środek skrzyżowania bez linii (na prawdziwych skrzyżowaniach ich nie ma)
-  const ourHalf = R ? (twoWay ? R.tw : R.ow) / 2 + 0.3 : x(n) + 0.3;
-  {
-    const h = bearingAt(route, st.at - 15, st.at - 2), c = pointAt(route, st.at);
-    const ux = Math.sin(h), uy = Math.cos(h), rx = Math.cos(h), ry = -Math.sin(h);
-    const pt = (a, o) => route.fromXY(c.x + ux * a + rx * o, c.y + uy * a + ry * o);
-    const a0 = -ti.crossHalf - 0.5, a1 = ti.crossHalf + 0.5;
-    F('band', { type: 'Polygon', coordinates: [[pt(a0, -ourHalf), pt(a1, -ourHalf), pt(a1, ourHalf), pt(a0, ourHalf), pt(a0, -ourHalf)]] }, { c: road ? road.color : '#2d2d33' });
-  }
-  // Linia zatrzymania i przejście dla pieszych
-  F('stop', { type: 'LineString', coordinates: [lateral(route, stop, x(0)), lateral(route, stop, x(n))] });
-  const zl = twoWay ? -R.tw / 2 : x(0), zr = x(n);
-  for (let o = zl + 0.3; o + 0.5 <= zr; o += 1) poly('zebra', o, o + 0.5, zStart, zEnd);
-
-  // Strzałki namalowane na jezdni (dwa rzędy)
-  const arrows = [];
-  for (const back of [7, 45]) {
-    const s = stop - back;
-    if (s < s0 + 10) continue;
-    const h = bearingAt(route, s - 10, s);
-    st.lanes.forEach((l, i) => {
-      const key = ROAD_ARROWS[laneIconKey(l, st)] ? laneIconKey(l, st) : 'straight';
-      arrows.push({ type: 'Feature', properties: { icon: 'lane-' + key, rot: (h * 180) / Math.PI, ok: !!l.valid },
-        geometry: { type: 'Point', coordinates: lateral(route, s, x(i) + W / 2) } });
-    });
-  }
-  // Pas docelowy: najbliższy właściwy pas po stronie manewru
-  const mod = st.mod || '';
-  const side = (list) => (/right/.test(mod) ? list[list.length - 1] : /left|uturn/.test(mod) ? list[0] : list[Math.floor((list.length - 1) / 2)]);
-  const pick = allOk && !twoWay ? null : side(v);
-  const target = pick == null ? 0 : x(pick) + W / 2;
-  return { j, s0, s1: stop, at: st.at, target, lanes: { type: 'FeatureCollection', features: feats }, arrows: { type: 'FeatureCollection', features: arrows } };
-}
-
-// Ulica, w którą skręcamy: jej szerokość (gdzie stanąć) i prawa połowa (gdzie wjechać)
-function turnInfo(route, j, nav) {
-  nav.turns = nav.turns || {};
-  if (nav.turns[j]) return nav.turns[j];
-  const st = route.steps[j];
-  const cross = roadAt(route, Math.min(route.total, st.at + 25));
-  nav.turnTries = nav.turnKey === j ? (nav.turnTries || 0) + 1 : 1;
-  nav.turnKey = j;
-  if (cross === undefined && nav.turnTries < 10) return null;
-  const R = cross && ROAD_M[cross.k];
-  const t = {
-    crossHalf: R ? (cross.oneway ? R.ow : R.tw) / 2 + 0.5 : 5,
-    off2: R && !cross.oneway ? R.tw / 4 : 0,
-  };
-  return (nav.turns[j] = t);
-}
-
-// Boczne przesunięcie samochodu/trasy w strefie pasów
-function laneOffset(lg, s) {
-  if (!lg || s <= lg.s0 || s >= lg.at) return 0;
-  const t = clamp((s - lg.s0) / LM_RAMP, 0, 1);
-  return lg.target * t * t * (3 - 2 * t);
-}
-
-function clearLaneMap() {
-  const map = state.map;
-  if (!map || !map.getSource('lanes')) return;
-  map.getSource('lanes').setData(emptyFC());
-  map.getSource('lane-arrows').setData(emptyFC());
-}
-
-function currentLaneGeo(route, nav) {
-  const map = state.map, d = nav.d;
-  if (route.mode !== 'car' || !ensureLaneLayers(route)) return null;
-  const j = route.steps.findIndex((s, k) => k > 0 && s.at > d + 2);
-  const st = route.steps[j];
-  if (st && st.lanes && st.at - d < LM_BEFORE + 60) {
-    if (!nav.laneGeo || nav.laneGeo.j !== j || nav.laneGeo.route !== route) {
-      // sprawdź na mapie, jaka to ulica (kilka prób, aż fragment będzie widoczny)
-      const key = route.steps.indexOf(st);
-      nav.roadTries = nav.roadKey === key ? (nav.roadTries || 0) + 1 : 1;
-      nav.roadKey = key;
-      const road = roadAt(route, Math.max(d + 15, st.at - 45));
-      const ti = turnInfo(route, j, nav);
-      if ((road === undefined || !ti) && nav.roadTries < 10) return null;
-      nav.laneGeo = laneGeometry(route, j, road || null, ti || { crossHalf: 5, off2: 0 }) || { j, none: true };
-      nav.laneGeo.route = route;
-      if (nav.laneGeo.none) clearLaneMap();
-      else { map.getSource('lanes').setData(nav.laneGeo.lanes); map.getSource('lane-arrows').setData(nav.laneGeo.arrows); }
-    }
-    return nav.laneGeo.none ? null : nav.laneGeo;
-  }
-  if (nav.laneGeo) { nav.laneGeo = null; clearLaneMap(); }
-  return null;
-}
 
 function updateLaneMap(route, nav) {
-  const map = state.map, d = nav.d;
-  const lg = currentLaneGeo(route, nav);
-  nav.lane = lg;
-  // Prawy pas ruchu: na ulicy dwukierunkowej jedziemy prawą połową jezdni, nie po osi
-  if (route.mode === 'car' && performance.now() - (nav.roadT || 0) > 500) {
-    nav.roadT = performance.now();
-    const r = roadAt(route, d + 4);
-    if (r !== undefined) {
-      nav.driveTarget = r && !r.oneway ? ROAD_M[r.k].tw / 4 : 0;
-      nav.curHalf = r ? (r.oneway ? ROAD_M[r.k].ow : ROAD_M[r.k].tw) / 2 : 4;
-    }
-  }
-  if (route.mode !== 'car') nav.driveTarget = 0;
-  nav.driveOff = (nav.driveOff || 0) + ((nav.driveTarget || 0) - (nav.driveOff || 0)) * 0.35;
-  const base = nav.driveOff;
-
-  const j = route.steps.findIndex((st, k) => k > 0 && st.at > d + 2);
-  const st = j > 0 ? route.steps[j] : null;
-  const turnAt = st ? st.at : route.total;
-  const h1 = bearingAt(route, turnAt - 15, turnAt - 2), h2 = bearingAt(route, turnAt + 2, turnAt + 15);
-  const turning = !!st && st.type !== 'arrive' && Math.abs(angDiff(h1, h2)) > 0.45 && route.mode === 'car';
-  const T = (turning && turnInfo(route, j, nav)) || { crossHalf: 5, off2: 0 };
-  const stopAt = lg ? lg.s1 : turnAt - T.crossHalf - 2;
-  const exitS = Math.min(route.total, turnAt + (nav.curHalf || 4) + 1);
-  const nextAt = route.steps[j + 1] ? route.steps[j + 1].at : route.total;
-
-  const offIn = (s) => {
-    if (!lg) return base;
-    const t = clamp((s - lg.s0) / LM_RAMP, 0, 1);
-    return base + (lg.target - base) * t * t * (3 - 2 * t);
-  };
-  const offOut = (s) => T.off2 * clamp((nextAt - 25 - s) / 20, 0, 1);
-  const offAt = (s) => {
-    if (s <= stopAt) return offIn(s);
-    if (!turning) return offIn(stopAt) * clamp((turnAt - s) / Math.max(1, turnAt - stopAt), 0, 1);
-    if (s >= exitS) return offOut(s);
-    const t = (s - stopAt) / Math.max(1, exitS - stopAt);
-    return offIn(stopAt) + (offOut(exitS) - offIn(stopAt)) * t;
-  };
-  nav.offAt = offAt;
-
-  let coords;
-  if (!turning && Math.abs(base) < 0.3 && !lg) coords = routeAhead(route, d);
-  else if (!turning) {
-    coords = offsetLine(route, d, Math.min(turnAt, d + 600), offAt, 3);
-    const after = Math.min(route.total, turnAt + 1), pa = pointAt(route, after);
-    coords.push(route.fromXY(pa.x, pa.y), ...route.coords.slice(segIndex(route, after) + 1));
-  } else {
-    // dojazd właściwym pasem do linii zatrzymania
-    coords = d < stopAt ? offsetLine(route, d, stopAt, offAt, 3) : [];
-    // łuk skrętu: z pasu prosto na prawą połowę nowej ulicy
-    const sA = Math.max(d, stopAt);
-    const pA = pointAt(route, sA), oA = offAt(sA);
-    const A = [pA.x + Math.cos(h1) * oA, pA.y - Math.sin(h1) * oA];
-    const pB = pointAt(route, exitS), oB = offOut(exitS);
-    const B = [pB.x + Math.cos(h2) * oB, pB.y - Math.sin(h2) * oB];
-    const u1 = [Math.sin(h1), Math.cos(h1)], u2 = [Math.sin(h2), Math.cos(h2)];
-    const cr = u1[0] * u2[1] - u1[1] * u2[0];
-    let Cp = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
-    if (Math.abs(cr) > 0.1) {
-      const t = ((B[0] - A[0]) * u2[1] - (B[1] - A[1]) * u2[0]) / cr;
-      const L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-      if (t > 0 && t < L * 1.5) Cp = [A[0] + u1[0] * t, A[1] + u1[1] * t];
-    }
-    for (let i = coords.length ? 1 : 0; i <= 12; i++) {
-      const t = i / 12, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
-      coords.push(route.fromXY(a * A[0] + b * Cp[0] + c * B[0], a * A[1] + b * Cp[1] + c * B[1]));
-    }
-    // dalej prawą połową nowej ulicy, potem oś trasy
-    const outEnd = Math.min(route.total, nextAt - 5, exitS + 300);
-    if (outEnd > exitS + 3) coords.push(...offsetLine(route, exitS + 3, outEnd, offOut, 4).slice(1));
-    const after = Math.min(route.total, Math.max(outEnd, exitS) + 1), pa = pointAt(route, after);
-    coords.push(route.fromXY(pa.x, pa.y), ...route.coords.slice(segIndex(route, after) + 1));
-  }
-  map.getSource('route').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
+  state.map.getSource('route').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeAhead(route, nav.d) } });
 }
 
 // Pozycja strzałki na ekranie: zawsze nad dolnymi kartami
@@ -2085,9 +1800,7 @@ function renderMapNav() {
     nav.lastSlice = now;
     updateLaneMap(route, nav);
   }
-  // Samochód jedzie właściwym pasem (płynnie zjeżdża razem ze wstęgą)
-  const off = route.mode === 'car' && nav.offAt ? nav.offAt(nav.d) : 0;
-  const ll = lateral(route, nav.d, off);
+  const ll = lateral(route, nav.d, 0);
   const kmh = nav.speed * 3.6;
   // widok „za autem”: kamera nisko i blisko, widać pasy jak w samochodzie
   const V = NAV_VIEWS[nav.view] || NAV_VIEWS.drive;
@@ -2102,7 +1815,6 @@ function renderMapNav() {
   // strzałka/auto leży „na jezdni” – pochylone razem z kamerą
   const rot = `rotate(${angDiff(nav.camH, nav.arrowH).toFixed(3)}rad)`;
   $('.puck-arrow').style.transform = `perspective(420px) rotateX(${(nav.pitch * 0.7).toFixed(1)}deg) ${rot}`;
-  $('.puck-car').style.transform = `perspective(500px) rotateX(${(nav.pitch * 0.55).toFixed(1)}deg) ${rot}`;
   $('#nav').classList.toggle('drive-view', nav.view === 'drive');
 }
 
@@ -2555,7 +2267,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
