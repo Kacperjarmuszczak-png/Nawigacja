@@ -1296,3 +1296,87 @@ body.satellite .fab#btn-sat, #nav-sat.active { color: var(--accent); }
 .top-island.preview.tis-capsule, .top-island.preview.tis-dynamic { left: 50%; transform: translateX(-50%) scale(0.38); transform-origin: 50% 0; width: 340px; }
 .top-island.preview.tis-dynamic { width: 236px; }
 .top-island.preview.tis-minimal { width: auto; }
+
+/* ---------- 10 kolejnych projektów wyspy ---------- */
+/* 11. Zorza */
+.tis-aurora { background: rgba(12, 14, 20, 0.86); isolation: isolate; }
+.tis-aurora::before { content: ""; position: absolute; inset: -1.5px; z-index: -1; border-radius: inherit; padding: 1.5px;
+  background: linear-gradient(90deg, #30d158, #64d2ff, #bf5af2, #ff375f, #30d158); background-size: 300% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: aurora 6s linear infinite; }
+.tis-aurora::after { content: ""; position: absolute; inset: 0; z-index: -2; border-radius: inherit; filter: blur(18px); opacity: 0.35;
+  background: linear-gradient(90deg, #30d158, #64d2ff, #bf5af2, #ff375f); }
+@keyframes aurora { to { background-position: 300% 0; } }
+.tis-aurora .ti-chip, .tis-aurora .ti-search, .tis-aurora .ti-btn { background: rgba(255, 255, 255, 0.07); }
+
+/* 12. Szron */
+.tis-frost { background: rgba(210, 220, 235, 0.32); -webkit-backdrop-filter: blur(44px) saturate(200%) brightness(1.1); backdrop-filter: blur(44px) saturate(200%) brightness(1.1);
+  border-radius: 34px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 18px 44px rgba(0, 0, 0, 0.3); }
+.tis-frost .ti-search, .tis-frost .ti-btn, .tis-frost .ti-chip { background: rgba(255, 255, 255, 0.22); color: #fff; }
+.tis-frost .ti-search { color: rgba(255, 255, 255, 0.85); }
+.tis-frost .ti-search svg { color: #fff; }
+
+/* 13. Mono */
+.tis-mono { background: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 12px 30px rgba(0, 0, 0, 0.5); }
+.tis-mono .ti-search, .tis-mono .ti-btn, .tis-mono .ti-chip { background: #161616; color: #fff; }
+.tis-mono .ti-ic { background: #fff !important; color: #000 !important; }
+.tis-mono .ti-ic b { color: #000; }
+.tis-mono .ti-search svg { color: #fff; }
+
+/* 14. Dok */
+.tis-dock .ti-chips { gap: 10px; margin-top: 10px; padding: 2px 2px 0; }
+.tis-dock .ti-chip { flex-direction: column; gap: 4px; height: auto; padding: 0; background: none; font-size: 11px; font-weight: 500; width: 58px; }
+.tis-dock .ti-chip .ti-l { max-width: 58px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(235, 235, 245, 0.8); }
+.tis-dock .ti-ic { width: 50px; height: 50px; border-radius: 14px; font-size: 20px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
+.tis-dock .ti-ic svg { width: 24px; height: 24px; }
+.tis-dock .ti-chip:active .ti-ic { transform: scale(0.9); }
+
+/* 15. Terminal */
+.tis-terminal { background: rgba(0, 0, 0, 0.92); border-radius: 14px; box-shadow: inset 0 0 0 1px #30d158, 0 0 24px rgba(48, 209, 88, 0.25);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.tis-terminal .ti-search, .tis-terminal .ti-btn, .tis-terminal .ti-chip { border-radius: 8px; background: rgba(48, 209, 88, 0.08); color: #30d158;
+  font-family: inherit; box-shadow: inset 0 0 0 0.5px rgba(48, 209, 88, 0.45); }
+.tis-terminal .ti-search span::before { content: "> "; }
+.tis-terminal .ti-search svg, .tis-terminal .ti-wx { color: #30d158; }
+.tis-terminal .ti-ic { background: none !important; color: #30d158 !important; border-radius: 6px; box-shadow: none; }
+.tis-terminal .ti-ic b { color: #30d158; }
+
+/* 16. Pastel */
+.tis-pastel { background: linear-gradient(135deg, rgba(255, 228, 240, 0.92), rgba(222, 236, 255, 0.92) 55%, rgba(226, 250, 236, 0.92)); box-shadow: 0 12px 34px rgba(0, 0, 0, 0.25); }
+.tis-pastel .ti-search, .tis-pastel .ti-btn, .tis-pastel .ti-chip { background: rgba(255, 255, 255, 0.65); color: #3a3a4a; }
+.tis-pastel .ti-search { color: rgba(58, 58, 74, 0.6); }
+.tis-pastel .ti-search svg, .tis-pastel .ti-wx { color: #3a3a4a; }
+.tis-pastel .ti-ic { filter: saturate(0.55) brightness(1.12); }
+
+/* 17. Kontur */
+.tis-outline { background: rgba(0, 0, 0, 0.18); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.75); }
+.tis-outline .ti-search, .tis-outline .ti-btn, .tis-outline .ti-chip { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45); color: #fff; }
+.tis-outline .ti-search { color: rgba(255, 255, 255, 0.85); }
+.tis-outline .ti-search svg { color: #fff; }
+
+/* 18. Pływająca */
+.tis-float { background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; }
+.tis-float .ti-row { margin: 0 18px; padding: 5px; border-radius: 28px; background: rgba(28, 30, 38, 0.8);
+  -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
+.tis-float .ti-chips { margin-top: 10px; padding: 2px 4px 10px; }
+.tis-float .ti-chip { background: rgba(28, 30, 38, 0.78); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
+.tis-float .ti-search, .tis-float .ti-btn { background: transparent; }
+
+/* 19. Jedna linia */
+.tis-oneline { display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 28px; }
+.tis-oneline .ti-row { display: contents; }
+.tis-oneline .ti-search { order: 0; flex: none; width: 44px; padding: 0; justify-content: center; }
+.tis-oneline .ti-search span { display: none; }
+.tis-oneline .ti-chips { order: 1; flex: 1; min-width: 0; margin-top: 0; gap: 4px; }
+.tis-oneline .ti-chip { width: 40px; height: 40px; padding: 0; justify-content: center; background: none; }
+.tis-oneline .ti-chip .ti-l { display: none; }
+.tis-oneline .ti-ic { width: 36px; height: 36px; border-radius: 18px; }
+.tis-oneline .ti-wx { order: 2; }
+.tis-oneline .ti-set { order: 3; }
+
+/* 20. Wypukła */
+.tis-neumorph { background: #262a33; box-shadow: 8px 8px 18px rgba(0, 0, 0, 0.5), -4px -4px 12px rgba(255, 255, 255, 0.05); }
+.tis-neumorph .ti-search, .tis-neumorph .ti-btn, .tis-neumorph .ti-chip { background: #262a33;
+  box-shadow: 4px 4px 9px rgba(0, 0, 0, 0.45), -3px -3px 8px rgba(255, 255, 255, 0.05); }
+.tis-neumorph .ti-search { box-shadow: inset 3px 3px 7px rgba(0, 0, 0, 0.5), inset -3px -3px 7px rgba(255, 255, 255, 0.05); }
+.tis-neumorph .ti-chip:active, .tis-neumorph .ti-btn:active { box-shadow: inset 3px 3px 7px rgba(0, 0, 0, 0.5), inset -3px -3px 7px rgba(255, 255, 255, 0.05); }

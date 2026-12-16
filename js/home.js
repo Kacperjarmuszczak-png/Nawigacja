@@ -16,6 +16,16 @@ const ISLAND_STYLES = [
   { k: 'light', n: 'Jasna', d: 'Biała, matowa tafla' },
   { k: 'minimal', n: 'Minimum', d: 'Tylko lupa i pogoda; reszta po rozwinięciu', fold: true },
   { k: 'color', n: 'Kolor', d: 'Barwny gradient w kolorze akcentu' },
+  { k: 'aurora', n: 'Zorza', d: 'Ciemna tafla z płynącą, kolorową obwódką' },
+  { k: 'frost', n: 'Szron', d: 'Mocno rozmyte, mleczne szkło' },
+  { k: 'mono', n: 'Mono', d: 'Czerń i biel, ikony bez kolorów' },
+  { k: 'dock', n: 'Dok', d: 'Duże ikony z podpisami jak dok w Macu' },
+  { k: 'terminal', n: 'Terminal', d: 'Czarny ekran, zielona czcionka maszynowa' },
+  { k: 'pastel', n: 'Pastel', d: 'Miękkie, jasne pastelowe kolory' },
+  { k: 'outline', n: 'Kontur', d: 'Przezroczysta, tylko cienka obwódka' },
+  { k: 'float', n: 'Pływająca', d: 'Wyszukiwarka i skróty unoszą się osobno nad mapą' },
+  { k: 'oneline', n: 'Jedna linia', d: 'Wszystko w jednym wierszu: lupa, ikony, pogoda' },
+  { k: 'neumorph', n: 'Wypukła', d: 'Miękkie cienie, przyciski jak wytłoczone' },
 ];
 let islandStyle = store.get('islandStyle', 'glass');
 if (!ISLAND_STYLES.some((x) => x.k === islandStyle)) islandStyle = 'glass';
