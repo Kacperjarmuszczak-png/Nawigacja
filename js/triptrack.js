@@ -10,7 +10,7 @@
    Pozycja: GPS przyciągnięty do trasy, a bez GPS — wg rozkładu.
    ========================================================= */
 
-const TRK = { on: false, it: null, route: null, sim: false, t0: 0, s0: 0, d: 0, idx: 0, key: '', alarmed: new Set(), mini: null, miniKey: '', drawn: false, last: 0, done: 0, rt: null };
+const TRK = { on: false, it: null, route: null, sim: false, t0: 0, s0: 0, d: 0, idx: 0, key: '', alarmed: new Set(), xfer: new Set(), mini: null, miniKey: '', drawn: false, last: 0, done: 0, rt: null };
 const TRK_SIM = 40; // symulacja: 40× szybciej niż w rzeczywistości
 
 const trkNow = () => (TRK.sim ? TRK.s0 + (performance.now() - TRK.t0) * TRK_SIM : Date.now());
@@ -235,6 +235,15 @@ function trkRender() {
   }
   trkTop(ph, t);
   if (ph.kind !== 'ride' && !$('#trk-alarm').hidden) trkAlarmClose();
+  // przesiadka: po wyjściu z pojazdu sam komunikat, bez klikania
+  if ((ph.kind === 'walk' || ph.kind === 'wait') && ph.board !== TRK.route.steps.find((x) => x.type === 'board') && !TRK.xfer.has(ph.board.leg)) {
+    TRK.xfer.add(ph.board.leg);
+    const L = ph.leg, vn = VEH[L.mode]?.n || 'Linia';
+    if (TRK.min) trkMin(false);
+    speak(`Przesiadka. ${ph.kind === 'walk' ? `Idź na przystanek ${trkBase(L.from.name)}. ` : ''}${vn} ${L.line} odjeżdża o ${fmtClock(L.start)}.`);
+    try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch {}
+    if (typeof notify === 'function') notify(`Przesiadka: ${L.line} o ${fmtClock(L.start)}`, `${L.from.name}${L.track ? ' · ' + fmtTrack(L.track) : ''}`);
+  }
 
   $('#trk-eta').textContent = `Cel ${fmtClock(it.end)}`;
   const dl = typeof tripDelay === 'function' ? tripDelay(it, t) : null;
@@ -296,11 +305,12 @@ function trkAlarm(ph) {
     ? `${trkI(VEH[nextRide.mode]?.i || 'bus')}<span>Potem ${escapeHtml(nextRide.line)} z ${escapeHtml(nextRide.from.name)}</span><b>${fmtClock(nextRide.start)}</b>`
     : `${trkI('walk')}<span>Potem ${walk ? Math.max(1, Math.round(walk.dur / 60)) + ' min pieszo' : 'jesteś'} do celu</span><b>${fmtClock(it.end)}</b>`;
   $('#trk-alarm').hidden = false;
+  clearTimeout(TRK.alT); TRK.alT = setTimeout(trkAlarmClose, 25000); // znika sam
   speak(`Następny przystanek: ${trkBase(leg.to.name)}. Przygotuj się do wysiadania.`);
   try { navigator.vibrate && navigator.vibrate([350, 150, 350, 150, 350]); } catch {}
   if (typeof notify === 'function') notify('Wysiadaj na następnym', `${leg.to.name} · ${leg.line}`);
 }
-function trkAlarmClose() { $('#trk-alarm').hidden = true; }
+function trkAlarmClose() { clearTimeout(TRK.alT); $('#trk-alarm').hidden = true; }
 
 /* ---------- Start / koniec ---------- */
 
@@ -312,7 +322,7 @@ function startTracking(it, sim) {
   TRK.s0 = Math.min(Date.now(), it.start.getTime() - 60000);
   if (sim) TRK.s0 = it.start.getTime() - 30000;
   TRK.t0 = performance.now();
-  TRK.d = 0; TRK.idx = 0; TRK.key = ''; TRK.done = 0; TRK.alarmed = new Set(); TRK.on = true; TRK.drawn = false;
+  TRK.d = 0; TRK.idx = 0; TRK.key = ''; TRK.done = 0; TRK.alarmed = new Set(); TRK.xfer = new Set(); TRK.on = true; TRK.drawn = false;
   // zostajemy na ekranie głównym: plan zamknięty, trasa narysowana na mapie
   const dest = state.dest;
   closeTrip();
