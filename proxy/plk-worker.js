@@ -43,7 +43,9 @@ async function plk(env, path, params, ttlSec) {
   const raw = String(env.PLK_API_KEY || '');
   // Klucz bywa wklejony razem z etykietą („X-API-Key: …”, „Bearer …”), cudzysłowami albo spacjami/enterami w środku.
   const apiKey = raw.replace(/^\s*(x-api-key|api[\s_-]*key|klucz(\s+api)?|bearer)\s*[:=]?\s*/i, '')
-    .replace(/["'`]/g, '').replace(/\s+/g, '');
+    .replace(/["'`\u2018\u2019\u201C\u201D]/g, '')
+    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-') // iPhone potrafi podmienić myślnik na „twardy”
+    .replace(/[\s\u00AD\u200B-\u200D\u2060\uFEFF]/g, '');
   const r = await fetch(key, { headers: { 'X-API-Key': apiKey, Accept: 'application/json' } });
   if (r.status === 404) return remember(key, null, Math.min(ttlSec, 600));
   if (!r.ok) {
