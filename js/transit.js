@@ -537,7 +537,7 @@ function renderTimeline(it) {
     }
     if (l.walk) {
       const m = Math.max(1, Math.round(l.dur / 60));
-      const guide = i === 0 && m >= 5 && it.legs[1] ? `<button class="btn secondary small tl-walknav" data-leg="${i}">Prowadź pieszo</button>` : '';
+      const guide = i === 0 && m >= 5 && it.legs[1] && typeof walkHandoffHtml === 'function' ? walkHandoffHtml(i) : '';
       row('walk', '', `<span class="tl-walk">${svgIcon('walk')} Idź pieszo · ${m} min${l.dist ? ' · ' + fmtDist(l.dist).s : ''}</span>${guide}`, MODE_COLORS.walk);
       if (i < it.legs.length - 1 && !it.legs[i + 1].walk) return; // przystanek pokaże kolejny odcinek
       row('place' + (i === it.legs.length - 1 ? ' end' : ''), fmtClock(l.end), `<b>${escapeHtml(l.to.name)}</b>`, MODE_COLORS.walk);

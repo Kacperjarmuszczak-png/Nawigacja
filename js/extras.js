@@ -64,7 +64,6 @@ async function resumeActive(a, it) {
     await waitFor(() => state.here, 6000);
     updatePlanner();
     plan();
-    if (await waitFor(() => state.route && state.route.mode === a.mode, 20000)) startNav(false);
   }
 }
 
@@ -100,7 +99,7 @@ async function autoGo() {
     if (!it) return;
     openTrip(it);
     startTransitNav(false);
-  } else if (await waitFor(() => state.route && state.route.mode === state.mode, 25000)) startNav(false);
+  }
 }
 
 function shortcutUrl(p, label, mode) {
