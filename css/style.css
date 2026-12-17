@@ -1656,7 +1656,7 @@ body:not(.home-mini) .trk { bottom: calc(var(--safe-b) + 14px); }
 .trk-live.ok { color: #30d158; }
 .trk-live.late { color: #ffb340; }
 .trk-x { flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
-.trk-x svg { width: 18px; height: 18px; stroke: #ff6961; stroke-width: 2.6; fill: none; stroke-linecap: round; }
+.trk-x svg { width: 20px; height: 20px; stroke: #f2f2f7; stroke-width: 2.6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .trk-alarm { position: fixed; z-index: 60; }
 
 /* Postęp podróży u góry (zamiast wyszukiwania w trakcie podróży) */
@@ -1698,3 +1698,18 @@ body.tracking .top-island { display: none; }
 .tb-badge svg { width: 14px; height: 14px; flex: none; stroke: #fff; stroke-width: 2.3; fill: none; }
 .tb-from { max-width: 100%; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tb-info small { max-width: 100%; font-size: 12px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Zwinięta karta podróży: mała kapsułka nad paskiem przycisków */
+.trk.min { display: none; }
+.trk-cap { position: absolute; z-index: 8; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 84px); max-width: calc(100% - 20px); height: 52px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 10px; padding: 0 12px 0 8px; border-radius: 26px; color: #f2f2f7;
+  background: rgba(28, 30, 38, 0.95); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  animation: ti-in 0.3s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.trk-cap[hidden], .trk-cap.off, body.planning .trk-cap, body.navigating .trk-cap, body.picking .trk-cap { display: none; }
+body:not(.home-mini) .trk-cap { bottom: calc(var(--safe-b) + 14px); }
+.tc-badge { flex: none; height: 36px; min-width: 36px; padding: 0 9px; box-sizing: border-box; border-radius: 18px; display: flex; align-items: center; justify-content: center; gap: 4px;
+  background: var(--c, #2f7cf6); color: #fff; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.tc-badge svg { width: 17px; height: 17px; flex: none; stroke: #fff; stroke-width: 2.3; fill: none; }
+.tc-txt { min-width: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-val { flex: none; font-size: 15px; font-weight: 800; color: #30d158; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tc-up { flex: none; width: 20px; height: 20px; stroke: #a1a1aa; stroke-width: 2.6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
