@@ -1781,3 +1781,5 @@ body.tracking .trk, body.tracking .trk-cap { bottom: calc(var(--safe-b) + 10px);
 /* wewnętrzne pola i przyciski w tym samym tonie */
 .rd-list, .trk-x, .ta-no, .tt-bar { background: rgba(255, 255, 255, 0.09); }
 .tb-info { border-left-color: rgba(255, 255, 255, 0.14); }
+/* karta, kapsułka i wysepka liczone od dołu ekranu tak samo jak pasek przycisków (fixed, nie absolute) */
+.trk, .trk-cap, .trk-ask { position: fixed; }

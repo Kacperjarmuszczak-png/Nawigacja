@@ -294,7 +294,7 @@ function trkAsk(ph) {
   $('#ta-q').textContent = q.q; $('#ta-no').textContent = q.no; $('#ta-yes').textContent = q.yes;
   // nad kartą albo nad kapsułką
   const ref = TRK.min ? $('#trk-cap') : $('#trk');
-  const r = ref.getBoundingClientRect(), H = (box.offsetParent || document.body).getBoundingClientRect().bottom;
+  const r = ref.getBoundingClientRect(), H = window.innerHeight;
   if (r.height) box.style.bottom = Math.round(H - r.top + 8) + 'px';
 }
 function trkAnswer(yes) {
