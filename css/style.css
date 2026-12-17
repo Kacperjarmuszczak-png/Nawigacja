@@ -1631,7 +1631,7 @@ body.home-mini .live-pop { left: 50%; right: auto; transform: translateX(-50%); 
 .ho-btn b { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .ho-ic { width: 44px; height: 44px; border-radius: 12px; overflow: hidden; flex: none; display: block; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
 .ho-ic :is(svg, img) { width: 100%; height: 100%; display: block; }
-.ho-ic.petal { background: linear-gradient(160deg, #ff6b6b, #e8384f 55%, #c81e45); }
+.ho-ic.petal { background: none; }
 .ho-ic.google { background: #fff; }
 .ho-ic.apple { background: none; }
 .ho-ic.sm { width: 20px; height: 20px; border-radius: 6px; box-shadow: none; }
