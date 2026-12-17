@@ -137,6 +137,17 @@ function trkRender() {
     if (leg) { badge.innerHTML = `${trkI(VEH[leg.mode]?.i || 'bus')}<b>${escapeHtml(leg.line || '•')}</b>`; badge.style.setProperty('--c', leg.color); }
     else { badge.innerHTML = trkI('walk'); badge.style.setProperty('--c', 'rgba(255,255,255,0.14)'); }
   };
+  const big = (leg, sub) => {
+    $('#trk-big').hidden = !leg; $('#trk .trk-head').hidden = !!leg;
+    if (!leg) return;
+    $('#tb-time').textContent = fmtClock(leg.start);
+    const tb = $('#tb-badge');
+    tb.innerHTML = `${trkI(VEH[leg.mode]?.i || 'bus')}${escapeHtml(leg.line || '•')}`;
+    tb.style.setProperty('--c', leg.color);
+    $('#tb-from').textContent = `z ${leg.from.name}`;
+    $('#tb-sub').textContent = sub;
+  };
+  let pre = '';
   const pos = TRK.sim ? route.fromXY(pointAt(route, d).x, pointAt(route, d).y) : state.here ? [state.here.lon, state.here.lat] : route.fromXY(pointAt(route, d).x, pointAt(route, d).y);
   const me = { lon: pos[0], lat: pos[1] };
 
@@ -151,6 +162,8 @@ function trkRender() {
       ? `${VEH[ph.leg.mode]?.n || 'Linia'} ${ph.leg.line} odjeżdża ${fmtClock(ph.leg.start)} · ${trkIn(ph.leg.start - t)}`
       : `ok. ${Math.max(1, Math.round(left / 80))} min pieszo`;
     $('#trk-n').textContent = f.v; $('#trk-nu').textContent = f.u;
+    if (ph.kind === 'walk') { big(ph.leg, `dojście ${f.v} ${f.u} · ${Math.max(1, Math.round(left / 80))} min`); pre = trkIn(ph.leg.start - t) + ' · '; }
+    else big(null);
     // droga do celu dojścia: od bieżącej pozycji wzdłuż trasy
     const i0 = segIndex(route, d), i1 = segIndex(route, endD);
     const coords = [pos, ...route.coords.slice(i0 + 1, i1 + 1), [target.lon, target.lat]];
@@ -163,8 +176,9 @@ function trkRender() {
     $('#trk-t2').textContent = `${leg.from.name}${leg.track ? ' · ' + fmtTrack(leg.track) : ''} · odjazd ${fmtClock(leg.start)}`;
     const m = Math.max(0, Math.round((leg.start - t) / 60000));
     $('#trk-n').textContent = m ? String(m) : 'teraz'; $('#trk-nu').textContent = m ? 'min' : '';
+    big(leg, `${leg.track ? fmtTrack(leg.track) + ' · ' : ''}czekaj na przystanku`); pre = (m ? `za ${m} min` : 'odjeżdża teraz') + ' · ';
   } else if (ph.kind === 'ride') {
-    trkMiniHide();
+    trkMiniHide(); big(null);
     const { board, alight, leg } = ph;
     const P = [board.at, ...alight.stopsAt];
     const names = [leg.from.name, ...leg.stops.map((s) => s.name), leg.to.name];
@@ -193,7 +207,7 @@ function trkRender() {
     strip.style.setProperty('--f', (f * 100).toFixed(1) + '%');
     if (left === 1 && !TRK.alarmed.has(board.leg)) { TRK.alarmed.add(board.leg); trkAlarm(ph); }
   } else {
-    trkMiniHide(); strip.hidden = true;
+    trkMiniHide(); strip.hidden = true; big(null);
     setBadge(null);
     $('#trk-t1').textContent = 'Jesteś u celu';
     $('#trk-t2').textContent = state.trackDest?.name || it.station || '';
@@ -207,7 +221,7 @@ function trkRender() {
   $('#trk-eta').textContent = `Cel ${fmtClock(it.end)}`;
   const dl = typeof tripDelay === 'function' ? tripDelay(it, t) : null;
   const live = $('#trk-live');
-  live.textContent = TRK.sim ? 'symulacja' : dl == null ? 'wg rozkładu' : dl > 0 ? `opóźnienie ${dl} min` : 'na czas';
+  live.textContent = pre + (TRK.sim ? 'symulacja' : dl == null ? 'wg rozkładu' : dl > 0 ? `opóźnienie ${dl} min` : 'na czas');
   live.className = 'trk-live' + (!TRK.sim && dl != null ? (dl > 0 ? ' late' : ' ok') : '');
 }
 
@@ -320,6 +334,7 @@ $('#trk-al-ok').addEventListener('click', trkAlarmClose);
 $('#trk-alarm').addEventListener('click', (e) => { if (e.target === e.currentTarget) trkAlarmClose(); });
 $('#trk-top').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 $('#trk .trk-head').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
+$('#trk-big').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 
 // nowe wyszukiwanie czyści mapę — po jego zamknięciu rysujemy podróż z powrotem
 {

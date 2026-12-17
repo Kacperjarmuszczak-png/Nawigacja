@@ -1686,3 +1686,15 @@ body.tracking .top-island { display: none; }
 .tt-n.walk.now .tt-ic { --c: #2f7cf6; }
 .tt-c { flex: 1; min-width: 6px; height: 3px; margin-top: 11.5px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); overflow: hidden; }
 .tt-c i { display: block; height: 100%; width: 0; background: #30d158; }
+
+/* Duża godzina odjazdu w karcie podróży (dojście i czekanie) */
+.trk-big { display: flex; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
+.trk-big[hidden], .trk-head[hidden] { display: none; }
+.tb-time { flex: none; display: flex; flex-direction: column; }
+.tb-time small { font-size: 11px; font-weight: 700; color: #a1a1aa; text-transform: uppercase; letter-spacing: 0.04em; }
+.tb-time b { font-size: 34px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.tb-info { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.12); }
+.tb-badge { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 8px; border-radius: 8px; background: var(--c, #2f7cf6); color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-badge svg { width: 14px; height: 14px; flex: none; stroke: #fff; stroke-width: 2.3; fill: none; }
+.tb-from { max-width: 100%; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-info small { max-width: 100%; font-size: 12px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
