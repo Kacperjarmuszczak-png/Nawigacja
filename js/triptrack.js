@@ -133,6 +133,7 @@ function trkRender() {
   const it = TRK.it, route = TRK.route, t = trkNow();
   const d = trkPosition(), ph = trkPhase(d, t);
   const badge = $('#trk-badge'), strip = $('#trk-strip');
+  strip.hidden = true; if (ph.kind !== 'ride') $('#trk-ride').hidden = true;
   const setBadge = (leg) => {
     if (leg) { badge.innerHTML = `${trkI(VEH[leg.mode]?.i || 'bus')}<b>${escapeHtml(leg.line || '•')}</b>`; badge.style.setProperty('--c', leg.color); }
     else { badge.innerHTML = trkI('walk'); badge.style.setProperty('--c', 'rgba(255,255,255,0.14)'); }
@@ -188,6 +189,7 @@ function trkRender() {
     cap(leg, `Odjazd ${fmtClock(leg.start)} · ${trkBase(leg.from.name)}`, m ? `${m} min` : 'teraz');
   } else if (ph.kind === 'ride') {
     trkMiniHide(); big(null);
+    $('#trk .trk-head').hidden = true;
     const { board, alight, leg } = ph;
     const P = [board.at, ...alight.stopsAt];
     const names = [leg.from.name, ...leg.stops.map((s) => s.name), leg.to.name];
@@ -204,17 +206,22 @@ function trkRender() {
     let i = 0;
     while (i < n - 2 && P[i + 1] <= d) i++;
     const f = n > 1 ? clamp((i + clamp((d - P[i]) / Math.max(1, P[i + 1] - P[i]), 0, 1)) / (n - 1), 0, 1) : 1;
-    const key = `${board.leg}|${nx}|${n}`;
+    const key = `${board.leg}|${nx}|${n}|${fmtClock(times[n - 1])}`;
     if (TRK.key !== key) {
       TRK.key = key;
-      strip.style.setProperty('--c', leg.color);
-      strip.classList.toggle('dense', n > 14);
-      const dots = names.map((_, k) => `<i class="${k < nx ? 'done' : ''}${k === n - 1 ? ' end' : ''}" style="left:${(k / Math.max(1, n - 1)) * 100}%"></i>`).join('');
-      strip.innerHTML = `<div class="ptr-line"><div class="ptr-fill"></div>${dots}<span class="ptr-veh">${trkI(VEH[leg.mode]?.i || 'bus')}</span></div>
-        <div class="ptr-labels"><span>${escapeHtml(names[Math.max(0, nx - 1)])}</span><b>${escapeHtml(names[nx])}</b><em>${escapeHtml(leg.to.name)}</em></div>`;
+      const tb = $('#rd-badge');
+      tb.innerHTML = `${trkI(VEH[leg.mode]?.i || 'bus')}${escapeHtml(leg.line || '•')}`;
+      tb.style.setProperty('--c', leg.color);
+      $('#rd-head').textContent = `→ ${leg.headsign || leg.to.name}`;
+      const row = (k, cls, label) => `<div class="rd-row ${cls}" style="--c:${leg.color}"><i></i><span>${escapeHtml(label || names[k])}</span><em>${fmtClock(times[k])}</em></div>`;
+      const last = n - 1, upto = Math.min(nx + 3, last);
+      let h = '';
+      for (let k = nx; k < upto; k++) h += row(k, k === nx ? 'next' : '');
+      if (last - upto > 0) h += `<div class="rd-more">… jeszcze ${last - upto} ${plural(last - upto, 'stacja', 'stacje', 'stacji')}</div>`;
+      h += row(last, 'end' + (nx === last ? ' next' : ''), `${names[last]} · wysiadasz`);
+      $('#rd-list').innerHTML = h;
     }
-    strip.hidden = false;
-    strip.style.setProperty('--f', (f * 100).toFixed(1) + '%');
+    $('#trk-ride').hidden = false;
     if (left === 1 && !TRK.alarmed.has(board.leg)) { TRK.alarmed.add(board.leg); trkAlarm(ph); }
   } else {
     trkMiniHide(); strip.hidden = true; big(null);
@@ -368,6 +375,7 @@ $('#trk-al-ok').addEventListener('click', trkAlarmClose);
 $('#trk-alarm').addEventListener('click', (e) => { if (e.target === e.currentTarget) trkAlarmClose(); });
 $('#trk-top').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 $('#trk .trk-head').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
+$('#trk-ride').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 $('#trk-big').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 
 // nowe wyszukiwanie czyści mapę — po jego zamknięciu rysujemy podróż z powrotem
