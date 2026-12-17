@@ -40,11 +40,18 @@ async function plk(env, path, params, ttlSec) {
     const v = await kv.get(key, 'json').catch(() => null);
     if (v) return remember(key, v, Math.min(ttlSec, 3600));
   }
-  const r = await fetch(key, { headers: { 'X-API-Key': env.PLK_API_KEY, Accept: 'application/json' } });
+  // spacje / nowa linia przy wklejaniu klucza psują nagłówek – obcinamy je
+  const apiKey = String(env.PLK_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+  const r = await fetch(key, { headers: { 'X-API-Key': apiKey, Accept: 'application/json' } });
   if (r.status === 404) return remember(key, null, Math.min(ttlSec, 600));
   if (!r.ok) {
-    const err = new Error(r.status === 429 ? 'Przekroczony limit zapytań PLK' : r.status === 401 || r.status === 403 ? 'Klucz PLK odrzucony (sprawdź PLK_API_KEY)' : 'PLK HTTP ' + r.status);
+    // PLK podaje powód (errorCode + message) – przekazujemy go dalej
+    const b = await r.json().catch(() => ({}));
+    const why = [b.errorCode, b.message].filter(Boolean).join(': ');
+    const base = r.status === 429 ? 'Przekroczony limit zapytań PLK' : r.status === 401 || r.status === 403 ? 'Klucz PLK odrzucony' : 'PLK HTTP ' + r.status;
+    const err = new Error(why ? `${base} – ${why}` : base);
     err.status = r.status === 429 ? 429 : 502;
+    err.plk = { status: r.status, code: b.errorCode || null, keyLength: apiKey.length };
     throw err;
   }
   const data = await r.json();
@@ -214,7 +221,7 @@ export default {
     const url = new URL(req.url);
     try {
       if (url.pathname === '/' || url.pathname === '/health') {
-        const info = await plk(env, '/api/v1/apikey/usage', {}, 300).catch((e) => ({ error: e.message }));
+        const info = await plk(env, '/api/v1/apikey/usage', {}, 300).catch((e) => ({ error: e.message, ...(e.plk || {}) }));
         return json({ ok: !info || !info.error, service: 'nawigacja-pkp', plk: info });
       }
       if (url.pathname === '/composition') {
