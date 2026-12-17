@@ -12,6 +12,9 @@
    Endpointy:
      GET /health
      GET /composition?number=56120&date=2026-12-15&from=Warszawa Centralna&to=Ostrów Wielkopolski&time=11:58
+       (skład, perony, opóźnienie i utrudnienia dla pociągu)
+     GET /platforms?station=Poznań Główny&date=2026-12-15
+       (perony i tory wszystkich pociągów na stacji + utrudnienia)
    ========================================================= */
 
 const PLK = 'https://pdp-api.plk-sa.pl';
@@ -133,6 +136,56 @@ function platformAt(st, date, kind) {
   return { platform: p || null, track: t || null };
 }
 
+/* ---------- utrudnienia ---------- */
+
+// Wszystkie utrudnienia danego dnia jednym zapytaniem (5 min w pamięci) – oszczędza limit PLK
+async function disruptionsOn(env, date) {
+  const d = await plk(env, '/api/v1/disruptions', { dateFrom: date, dateTo: date, dictionaries: true }, 300);
+  const dict = { types: (d && d.disruptionTypes) || {}, stations: (d && d.stations) || {} };
+  return ((d && d.disruptions) || []).map((x) => ({
+    id: x.disruptionId,
+    type: desc(dict.types, x.disruptionTypeCode),
+    message: String(x.message || '').trim(),
+    from: x.startStationId ? desc(dict.stations, x.startStationId) : null,
+    to: x.endStationId ? desc(dict.stations, x.endStationId) : null,
+    startStationId: x.startStationId || null, endStationId: x.endStationId || null,
+    routes: x.affectedRoutes || [],
+  })).filter((x) => x.message || x.type);
+}
+const pubDis = (x) => ({ id: x.id, type: x.type, message: x.message, from: x.from, to: x.to });
+const hitsRoute = (x, route, date) => x.routes.some((a) => a.scheduleId === route.scheduleId
+  && (a.orderId === route.orderId || (route.trainOrderId && (a.trainOrderId === route.trainOrderId || a.orderId === route.trainOrderId)))
+  && (!a.operatingDate || String(a.operatingDate).slice(0, 10) === date));
+const atStation = (x, id) => x.startStationId === id || x.endStationId === id;
+
+/* ---------- /platforms: perony i tory wszystkich pociągów na stacji ---------- */
+
+async function platforms(env, q) {
+  const date = (q.get('date') || new Date().toISOString().slice(0, 10)).slice(0, 10);
+  const s = await stationId(env, q.get('station'));
+  if (!s) return { status: 404, body: { error: 'Nie znaleziono stacji w słowniku PLK' } };
+  const [sch, dis] = await Promise.all([
+    plk(env, '/api/v1/schedules', { dateFrom: date, dateTo: date, stations: s.id, dictionaries: false }, 6 * 3600),
+    disruptionsOn(env, date).catch(() => []),
+  ]);
+  const trains = [];
+  for (const r of (sch && sch.routes) || []) {
+    if (!onDate(r.operatingDates, date)) continue;
+    const st = (r.stations || []).find((x) => x.stationId === s.id);
+    if (!st) continue;
+    const dep = platformAt(st, date, 'departure'), arr = platformAt(st, date, 'arrival');
+    const numbers = [...new Set([r.nationalNumber, r.internationalDepartureNumber, r.internationalArrivalNumber, st.departureTrainNumber, st.arrivalTrainNumber]
+      .map(digits).filter(Boolean))];
+    trains.push({
+      numbers, name: r.name || null, category: r.commercialCategorySymbol || null,
+      dep: st.departureTime || null, arr: st.arrivalTime || null,
+      depPlatform: dep.platform, depTrack: dep.track, arrPlatform: arr.platform, arrTrack: arr.track,
+      disruptions: dis.filter((x) => hitsRoute(x, r, date)).map(pubDis),
+    });
+  }
+  return { status: 200, body: { station: s.name, date, trains, disruptions: dis.filter((x) => atStation(x, s.id)).map(pubDis) } };
+}
+
 /* ---------- /composition ---------- */
 
 async function composition(env, q) {
@@ -198,6 +251,13 @@ async function composition(env, q) {
     }
   } catch { /* brak danych na żywo nie blokuje składu */ }
 
+  // utrudnienia dotyczące tego pociągu albo stacji wsiadania/wysiadania
+  let disruptions = [];
+  try {
+    const dis = await disruptionsOn(env, date);
+    disruptions = dis.filter((x) => hitsRoute(x, route, date) || atStation(x, a.id) || atStation(x, b.id)).map(pubDis);
+  } catch { /* brak utrudnień nie blokuje składu */ }
+
   return {
     status: 200,
     body: {
@@ -210,6 +270,7 @@ async function composition(env, q) {
       composition: mapComp(atBoard),
       changes: later.map(mapComp),
       live,
+      disruptions,
     },
   };
 }
@@ -240,6 +301,10 @@ export default {
       if (url.pathname === '/' || url.pathname === '/health') {
         const info = await plk(env, '/api/v1/apikey/usage', {}, 300).catch((e) => ({ error: e.message, ...(e.plk || {}) }));
         return json({ ok: !info || !info.error, service: 'nawigacja-pkp', plk: info });
+      }
+      if (url.pathname === '/platforms') {
+        const r = await platforms(env, url.searchParams);
+        return json(r.body, r.status, r.status === 200 ? { 'Cache-Control': 'public, max-age=300' } : {});
       }
       if (url.pathname === '/composition') {
         const r = await composition(env, url.searchParams);

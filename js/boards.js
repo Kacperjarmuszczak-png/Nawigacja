@@ -8,7 +8,7 @@
 const BOARD_MODES = [
   ['all', 'Wszystko'], ['rail', 'Pociągi'], ['metro', 'Metro'], ['tram', 'Tramwaje'], ['bus', 'Autobusy'],
 ];
-const board = { stop: null, kind: 'dep', filter: 'all', rows: [], next: null, open: new Set(), timer: 0, req: 0, prev: null };
+const board = { stationDis: [], stop: null, kind: 'dep', filter: 'all', rows: [], next: null, open: new Set(), timer: 0, req: 0, prev: null };
 
 const isRailStop = (s) => (s.modes || []).some((m) => /RAIL|LONG_DISTANCE|HIGHSPEED|SUBURBAN/.test(m));
 const modeIcons = (modes) => [...new Set((modes || []).map(modeKey))].filter((m) => m !== 'walk')
@@ -127,7 +127,7 @@ $('#home-boards-btn').addEventListener('click', openStops);
 /* ---------------- Tablica ---------------- */
 
 function openBoard(s) {
-  board.stop = s; board.rows = []; board.next = null; board.open = new Set(); board.filter = 'all'; board.kind = 'dep';
+  board.stop = s; board.stationDis = []; board.rows = []; board.next = null; board.open = new Set(); board.filter = 'all'; board.kind = 'dep';
   if (sheetOpen('#sheet-stops')) board.prev = '#sheet-stops';
   else if (!sheetOpen('#sheet-board')) board.prev = visibleSheet();
   $('#board-title').textContent = s.name;
@@ -159,7 +159,7 @@ function parseStopTime(st, arr) {
   return {
     tripId: st.tripId, mode: mk, line: sl.code, lineName: sl.name, color: legColor(st, mk),
     head: arr ? (st.tripFrom?.name || '') : headsignOf(st, ''),
-    stop: pl.name || '', track: pl.track || '', schedTrack: pl.scheduledTrack || '',
+    trip: st.tripShortName || '', stop: pl.name || '', track: pl.track || '', schedTrack: pl.scheduledTrack || '',
     time: t, sched: sched || t, rt: !!st.realTime, cancelled: !!(st.cancelled || st.tripCancelled || pl.cancelled),
     agency: st.agencyName || '',
   };
@@ -181,6 +181,9 @@ async function loadBoard(more, silent) {
     if (req !== board.req || board.stop !== s) return;
     const now = Date.now();
     const rows = (d.stopTimes || []).map((x) => parseStopTime(x, arr)).filter((x) => x.time && x.time > now - 60000);
+    // dane PLK z poprzedniego odświeżenia zostają przy wierszach (bez mrugania peronów)
+    const prevPlk = new Map(board.rows.filter((x) => x.plk).map((x) => [x.tripId + '|' + x.sched.getTime(), x.plk]));
+    rows.forEach((x) => { const p = prevPlk.get(x.tripId + '|' + x.sched.getTime()); if (p) x.plk = p; });
     if (more) {
       const seen = new Set(board.rows.map((x) => x.tripId + x.time));
       board.rows.push(...rows.filter((x) => !seen.has(x.tripId + x.time)));
@@ -188,6 +191,8 @@ async function loadBoard(more, silent) {
     board.next = d.nextPageCursor || null;
     if (!s.lat && d.place) { s.lat = d.place.lat; s.lon = d.place.lon; }
     renderBoard(silent);
+    // perony i utrudnienia z PKP PLK (gdy podany pośrednik) – dorysowujemy po chwili
+    enrichBoard(s, board.rows, arr).then((ch) => { if (ch && req === board.req && board.stop === s) renderBoard(); }).catch(() => {});
   } catch {
     if (req !== board.req) return;
     if (!silent) $('#board-list').innerHTML = '<div class="empty">Nie udało się pobrać odjazdów.<br><button class="btn secondary small" id="board-retry">Spróbuj ponownie</button></div>';
@@ -226,18 +231,21 @@ function renderBoard(keepScroll) {
     const late = Math.round((x.time - x.sched) / 60000);
     const m = minsUntil(x.time);
     const trackChg = x.track && x.schedTrack && x.track !== x.schedTrack;
+    const plkPl = !x.track && x.plk && !x.plk.none ? fmtPlkPlat(x.plk.platform, x.plk.track) : '';
+    const plkDis = x.plk && x.plk.disruptions && x.plk.disruptions.length;
     const key = x.tripId + '|' + x.time.getTime();
     html.push(`<div class="board-row${x.cancelled ? ' cancelled' : ''}${board.open.has(key) ? ' open' : ''}" data-i="${i}" data-key="${escapeHtml(key)}">
       <button class="br-main">
         <span class="br-time"><b${late > 0 ? ` class="rt ${delayLevel(late)}"` : ''}>${fmtClock(x.time)}</b>${late > 0 ? `<s>${fmtClock(x.sched)}</s>` : ''}<small>${x.cancelled ? '' : m <= 0 ? 'teraz' : m < 60 ? `za ${m} min` : ''}</small></span>
         ${lineBadge(x)}
-        <span class="br-t"><b>${arr ? 'z: ' : '→ '}${escapeHtml(x.head)}</b><small>${[x.lineName, many ? x.stop : '', x.track ? fmtTrack(x.track, true) : ''].filter(Boolean).map(escapeHtml).join(' · ')}${trackChg ? ' <em class="warn">zmiana!</em>' : ''}</small></span>
+        <span class="br-t"><b>${arr ? 'z: ' : '→ '}${escapeHtml(x.head)}</b><small${plkPl || plkDis ? ' class="wrap"' : ''}>${[x.lineName, many ? x.stop : '', x.track ? fmtTrack(x.track, true) : plkPl ? plkPl[0].toUpperCase() + plkPl.slice(1) : ''].filter(Boolean).map(escapeHtml).join(' · ')}${trackChg ? ' <em class="warn">zmiana!</em>' : ''}${plkDis ? ' <em class="warn">⚠ utrudnienia</em>' : ''}</small></span>
         <span class="br-st">${x.cancelled ? '<span class="rt red">odwołany</span>' : late > 0 ? `<span class="rt ${delayLevel(late)}">+${late} min</span>` : x.rt ? '<span class="rt green">na czas</span>' : ''}</span>
       </button>
       <div class="br-more"${board.open.has(key) ? '' : ' hidden'}></div>
     </div>`);
   });
   if (board.next) html.push('<button class="btn secondary more" id="board-more">Pokaż późniejsze</button>');
+  if (board.stationDis && board.stationDis.length && board.filter !== 'tram') html.unshift(disHtml(board.stationDis, 'Utrudnienia na stacji'));
   box.innerHTML = html.join('');
   box.querySelectorAll('.board-row').forEach((el) => {
     const x = rows[+el.dataset.i];
@@ -287,11 +295,11 @@ async function loadRowStops(el, x) {
       return `<div class="bs-row${here ? ' here' : ''}${t && t < now - 60000 ? ' passed' : ''}"><i></i><span class="bs-time${late > 0 ? ' rt ' + delayLevel(late) : ''}">${t ? fmtClock(t) : ''}</span><span class="bs-name">${escapeHtml(p.name)}</span>${p.track ? `<small>${escapeHtml(fmtTrack(p.track))}</small>` : ''}</div>`;
     }).join('');
     const legLike = { mode: x.mode, line: x.line, agency: x.agency, cancelled: x.cancelled, sched: x.sched, from: { name: arr ? pts[0].name : x.stop }, to: { name: arr ? x.stop : pts[pts.length - 1].name } };
-    more.innerHTML = `<div class="bs-list" style="--c:${x.color}">${list}</div>
+    more.innerHTML = `${x.plk ? disHtml(x.plk.disruptions, 'Utrudnienia dla tego pociągu') : ''}<div class="bs-list" style="--c:${x.color}">${list}</div>
       <div class="br-actions">
         ${x.mode === 'rail' && !arr ? ticketLinks(legLike) : ''}
       </div>`;
-  } catch { more.innerHTML = '<div class="muted small">Nie udało się pobrać przebiegu kursu</div>'; }
+  } catch { more.innerHTML = `${x.plk ? disHtml(x.plk.disruptions, 'Utrudnienia dla tego pociągu') : ''}<div class="muted small">Nie udało się pobrać przebiegu kursu</div>`; }
 }
 
 $('#board-back').addEventListener('click', () => {

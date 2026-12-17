@@ -576,7 +576,20 @@ async function fetchComposition(l) {
   return p;
 }
 
+// Utrudnienia PKP PLK (komunikacja zastępcza, zamknięcia torów, awarie…)
+function disHtml(list, cap) {
+  if (!list || !list.length) return '';
+  return `<div class="plk-dis">${cap ? `<b>⚠ ${escapeHtml(cap)}</b>` : ''}${list.map((x) => `<div class="plk-dis-i">
+    ${x.type ? `<b>${escapeHtml(x.type)}</b>` : ''}${x.from ? `<small>${escapeHtml(x.from)}${x.to && x.to !== x.from ? ' – ' + escapeHtml(x.to) : ''}</small>` : ''}
+    ${x.message && x.message !== x.type ? `<p>${escapeHtml(x.message)}</p>` : ''}</div>`).join('')}</div>`;
+}
+const fmtPlkPlat = (p, t) => [p ? 'peron ' + p : '', t ? 'tor ' + t : ''].filter(Boolean).join(', ');
+
 function compHtml(data) {
+  const dis = disHtml(data.disruptions, 'Utrudnienia na trasie');
+  return dis + compBody(data);
+}
+function compBody(data) {
   const c = data.composition;
   const plat = data.from && (data.from.platform || data.from.track)
     ? ` · ${data.from.platform ? 'peron ' + escapeHtml(data.from.platform) : ''}${data.from.track ? (data.from.platform ? ', ' : '') + 'tor ' + escapeHtml(data.from.track) : ''}` : '';
@@ -626,6 +639,55 @@ function loadCompositions(it, root) {
       if (box.isConnected) box.innerHTML = `<div class="comp-h">Skład pociągu<small>${escapeHtml(e.message || 'brak danych')}</small></div>`;
     }
   });
+}
+
+/* ---------------- Perony i utrudnienia na tablicy odjazdów ---------------- */
+
+const platCache = new Map();
+function fetchPlatforms(station, date) {
+  const key = station + '|' + date;
+  const c = platCache.get(key);
+  if (c && Date.now() - c.t < 15 * 60000) return c.v;
+  const p = fetch(`${plkProxy.replace(/\/$/, '')}/platforms?${new URLSearchParams({ station, date })}`)
+    .then(async (r) => { const b = await r.json().catch(() => ({})); if (!r.ok) throw new Error(b.error || 'HTTP ' + r.status); return b; });
+  platCache.set(key, { t: Date.now(), v: p });
+  p.catch(() => platCache.set(key, { t: Date.now() - 12 * 60000, v: p })); // błąd: ponów za ~3 min
+  return p;
+}
+const plkHm = (d) => d.getHours() * 60 + d.getMinutes();
+const plkMin = (t) => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
+
+// dopasowanie pociągu z tablicy (Transitous) do rozkładu PLK: po numerze, awaryjnie po godzinie
+function plkMatch(x, data, arr) {
+  const trains = (data && data.trains) || [];
+  const nums = `${x.line} ${x.lineName} ${x.trip || ''}`.match(/\d{3,6}/g) || [];
+  const t = plkHm(x.sched);
+  const near = (tr) => { const m = plkMin(arr ? tr.arr || tr.dep : tr.dep || tr.arr); return m != null && Math.abs(((m - t + 1440 + 720) % 1440) - 720) <= 2; };
+  let hit = trains.filter((tr) => tr.numbers.some((n) => nums.includes(n)));
+  if (hit.length > 1) hit = hit.filter(near);
+  if (!hit.length) { hit = trains.filter(near); if (hit.length !== 1) return null; }
+  const tr = hit[0];
+  return {
+    platform: arr ? tr.arrPlatform || tr.depPlatform : tr.depPlatform || tr.arrPlatform,
+    track: arr ? tr.arrTrack || tr.depTrack : tr.depTrack || tr.arrTrack,
+    disruptions: tr.disruptions || [],
+  };
+}
+
+// uzupełnia wiersze kolejowe tablicy o perony/tory i utrudnienia z PLK; zwraca true, gdy coś dodano
+async function enrichBoard(stop, rows, arr) {
+  if (!plkProxy || !stop || !isRailStop(stop) && !rows.some((x) => x.mode === 'rail')) return false;
+  const rail = rows.filter((x) => x.mode === 'rail' && !x.plk);
+  if (!rail.length) return false;
+  const dates = [...new Set(rail.map((x) => localDate(x.sched)))].slice(0, 2);
+  let changed = false;
+  for (const date of dates) {
+    let data;
+    try { data = await fetchPlatforms(stop.name, date); } catch { continue; }
+    if (date === localDate(new Date())) board.stationDis = data.disruptions || [];
+    rail.filter((x) => localDate(x.sched) === date).forEach((x) => { x.plk = plkMatch(x, data, arr) || { none: true }; changed = true; });
+  }
+  return changed;
 }
 
 $('#set-plk').value = plkProxy;
