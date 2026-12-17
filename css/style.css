@@ -1730,3 +1730,16 @@ body:not(.home-mini) .trk-cap { bottom: calc(var(--safe-b) + 14px); }
 .rd-more { font-size: 12px; color: #a1a1aa; padding-left: 20px; }
 .rd-row.end i { background: #30d158; border-color: #30d158; }
 .rd-row.end span, .rd-row.end em { color: #30d158; font-weight: 700; }
+
+/* Przesiadka pieszo: nagłówek „Idź na …”, mapka w środku, odjazd na dole */
+.trk-foot { order: 2; }
+.trk-mini { order: 3; }
+.trk.xf .trk-mini { order: 1; height: 130px; }
+.trk-xf { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.trk-xf[hidden] { display: none; }
+.trk-xf .tb-badge { flex: none; }
+.xf-t { flex: 1; min-width: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xf-ok { flex: none; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 8px; background: rgba(48, 209, 88, 0.14); color: #30d158; font-size: 12px; font-weight: 700; }
+.xf-ok svg { width: 12px; height: 12px; stroke: #30d158; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.trk-dist { position: absolute; z-index: 2; left: 10px; bottom: 8px; padding: 4px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
+.trk-dist[hidden] { display: none; }

@@ -148,7 +148,8 @@ function trkRender() {
     $('#tb-from').textContent = `z ${leg.from.name}`;
     $('#tb-sub').textContent = sub;
   };
-  let pre = '';
+  let pre = '', etaTxt = '', liveTxt = '';
+  if (ph.kind !== 'walk') { $('#trk').classList.remove('xf'); $('#trk-xf').hidden = true; }
   const cap = (leg, txt, val) => {
     const cb = $('#tc-badge');
     cb.innerHTML = leg ? `${trkI(VEH[leg.mode]?.i || 'bus')}${escapeHtml(leg.line || '')}` : trkI('walk');
@@ -169,7 +170,19 @@ function trkRender() {
       ? `${VEH[ph.leg.mode]?.n || 'Linia'} ${ph.leg.line} odjeżdża ${fmtClock(ph.leg.start)} · ${trkIn(ph.leg.start - t)}`
       : `ok. ${Math.max(1, Math.round(left / 80))} min pieszo`;
     $('#trk-n').textContent = f.v; $('#trk-nu').textContent = f.u;
-    if (ph.kind === 'walk') {
+    const isXf = ph.kind === 'walk' && ph.board !== route.steps.find((x) => x.type === 'board');
+    $('#trk').classList.toggle('xf', isXf); $('#trk-xf').hidden = !isXf;
+    $('#trk-dist').hidden = !isXf;
+    if (isXf) {
+      big(null); $('#trk .trk-head').hidden = true;
+      const L = ph.leg, xb = $('#xf-badge');
+      xb.innerHTML = `${trkI(VEH[L.mode]?.i || 'bus')}${escapeHtml(L.line || '•')}`;
+      xb.style.setProperty('--c', L.color);
+      $('#xf-t').textContent = `Idź na ${L.from.name}`;
+      $('#trk-dist').textContent = `${f.v} ${f.u} · ${Math.max(1, Math.round(left / 80))} min`;
+      etaTxt = `Odjazd ${fmtClock(L.start)}`; liveTxt = trkIn(L.start - t);
+      cap(L, `Idź na ${trkBase(L.from.name)}`, trkIn(L.start - t));
+    } else if (ph.kind === 'walk') {
       big(ph.leg, `dojście ${f.v} ${f.u} · ${Math.max(1, Math.round(left / 80))} min`); pre = trkIn(ph.leg.start - t) + ' · ';
       cap(ph.leg, `Odjazd ${fmtClock(ph.leg.start)} · ${f.v} ${f.u}`, trkIn(ph.leg.start - t));
     } else { big(null); cap(null, `Do celu: ${target.name}`, `${f.v} ${f.u}`); }
@@ -245,10 +258,10 @@ function trkRender() {
     if (typeof notify === 'function') notify(`Przesiadka: ${L.line} o ${fmtClock(L.start)}`, `${L.from.name}${L.track ? ' · ' + fmtTrack(L.track) : ''}`);
   }
 
-  $('#trk-eta').textContent = `Cel ${fmtClock(it.end)}`;
+  $('#trk-eta').textContent = etaTxt || `Cel ${fmtClock(it.end)}`;
   const dl = typeof tripDelay === 'function' ? tripDelay(it, t) : null;
   const live = $('#trk-live');
-  live.textContent = pre + (TRK.sim ? 'symulacja' : dl == null ? 'wg rozkładu' : dl > 0 ? `opóźnienie ${dl} min` : 'na czas');
+  live.textContent = liveTxt || pre + (TRK.sim ? 'symulacja' : dl == null ? 'wg rozkładu' : dl > 0 ? `opóźnienie ${dl} min` : 'na czas');
   live.className = 'trk-live' + (!TRK.sim && dl != null ? (dl > 0 ? ' late' : ' ok') : '');
 }
 
@@ -386,6 +399,7 @@ $('#trk-alarm').addEventListener('click', (e) => { if (e.target === e.currentTar
 $('#trk-top').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 $('#trk .trk-head').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 $('#trk-ride').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
+$('#trk-xf').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 $('#trk-big').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 
 // nowe wyszukiwanie czyści mapę — po jego zamknięciu rysujemy podróż z powrotem
