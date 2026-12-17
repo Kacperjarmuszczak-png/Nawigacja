@@ -1754,3 +1754,7 @@ body:not(.home-mini) .trk-cap { bottom: calc(var(--safe-b) + 14px); }
 .ta-b { flex: none; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; font-weight: 800; white-space: nowrap; }
 .ta-no { background: rgba(255, 255, 255, 0.1); color: #f2f2f7; }
 .ta-yes { background: #30d158; color: #06240f; }
+
+/* W trakcie podróży: karta nisko, bez paska przycisków mapy */
+body.tracking .fab-stack { display: none; }
+body.tracking .trk, body.tracking .trk-cap { bottom: calc(var(--safe-b) + 10px); }

@@ -293,7 +293,7 @@ function trkAnswer(yes) {
       // wsiadłem: od razu jazda i cała trasa na mapie
       TRK.floor = Math.max(TRK.floor || 0, ph.board.at + 45);
       if (TRK.sim && trkNow() < ph.leg.start.getTime()) { TRK.s0 = ph.leg.start.getTime() + 31000; TRK.t0 = performance.now(); }
-      if (state.map) fitTrip(TRK.it);
+      trkOverview();
       speak(`Jedziesz: ${ph.leg.line} w kierunku ${trkBase(ph.leg.headsign || ph.leg.to.name)}.`);
     } else {
       // nie wsiadłem: nowe połączenie do celu od teraz
@@ -401,7 +401,7 @@ function startTracking(it, sim) {
   state.trackDest = dest;
   setTransitOnMap(it); TRK.drawn = true;
   setDestMarker(dest);
-  if (state.map) { fitTrip(it); setTimeout(() => { if (TRK.on && state.here) setFollow(true); }, 2500); }
+  if (state.map) { setTimeout(() => { if (TRK.on) { trkOverview(); TRK.dragT = performance.now() - 12500; } }, 60); }
   $('#trk').hidden = false; $('#trk-top').hidden = false; trkMin(false);
   document.body.classList.add('tracking');
   if (!sim) {
@@ -419,6 +419,7 @@ function stopTracking(quiet) {
   if (TRK.rt) clearInterval(TRK.rt); TRK.rt = null;
   $('#trk').hidden = true; $('#trk-top').hidden = true; $('#trk-cap').hidden = true; $('#trk-ask').hidden = true; trkAlarmClose(); trkMiniHide();
   document.body.classList.remove('tracking');
+  try { state.map && state.map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 }); } catch {}
   if (TRK.mini) { try { TRK.mini.remove(); } catch {} TRK.mini = null; }
   if (!quiet) {
     if (typeof clearActive === 'function') clearActive();
@@ -455,17 +456,104 @@ $('#trk-cap').addEventListener('click', () => { if (TRK.lp) { TRK.lp = false; re
 });
 $('#trk-al-ok').addEventListener('click', trkAlarmClose);
 $('#trk-alarm').addEventListener('click', (e) => { if (e.target === e.currentTarget) trkAlarmClose(); });
-$('#trk-top').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
-$('#trk .trk-head').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
-$('#trk-ride').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
-$('#trk-xf').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
-$('#trk-big').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
+function trkOverview() {
+  if (!TRK.on || !state.map) return;
+  setFollow(false); TRK.dragT = performance.now();
+  trkPadding();
+  const b = new maplibregl.LngLatBounds();
+  TRK.it.legs.forEach((l) => l.coords.forEach((c) => b.extend(c)));
+  // kamera dla trasy w szczelinie między górną wyspą a kartą
+  const m = state.map, pd = m.getPadding(), W = m.getContainer().clientWidth, Hh = m.getContainer().clientHeight;
+  const save = { center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() };
+  m.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
+  const cam0 = m.cameraForBounds(b, { padding: { top: pd.top + 24, bottom: pd.bottom + 24, left: 36, right: 36 }, maxZoom: 16, bearing: 0 });
+  let c2 = null, z = save.zoom;
+  if (cam0) {
+    z = Math.min(cam0.zoom, 16);
+    m.jumpTo({ center: cam0.center, zoom: z, bearing: 0, pitch: 0 });
+    c2 = m.unproject([W / 2, (pd.top + Hh - pd.bottom) / 2]);
+  }
+  m.jumpTo(save);
+  m.setPadding(pd);
+  m.jumpTo({ center: save.center });
+  if (c2) m.easeTo({ center: [c2.lng, c2.lat], zoom: z, bearing: 0, pitch: 0, duration: 900 });
+}
+$('#trk-top').addEventListener('click', trkOverview);
+$('#trk .trk-head').addEventListener('click', trkOverview);
+$('#trk-ride').addEventListener('click', trkOverview);
+$('#trk-xf').addEventListener('click', trkOverview);
+$('#trk-big').addEventListener('click', trkOverview);
 
 // nowe wyszukiwanie czyści mapę — po jego zamknięciu rysujemy podróż z powrotem
 {
   const base = clearPlan;
   clearPlan = function () { base(); TRK.drawn = false; };
 }
+
+/* ---------- Mapa główna: ja zawsze na środku między górną wyspą a kartą ---------- */
+
+function trkPadding() {
+  const map = state.map;
+  if (!map) return;
+  let p = { top: 0, bottom: 0, left: 0, right: 0 };
+  if (TRK.on && !document.body.classList.contains('planning')) {
+    const top = $('#trk-top'), card = TRK.min ? $('#trk-cap') : $('#trk'), ask = $('#trk-ask');
+    const H = map.getContainer().getBoundingClientRect();
+    const tr = top.hidden ? null : top.getBoundingClientRect();
+    let cTop = card.getBoundingClientRect();
+    cTop = cTop.height ? cTop.top : H.bottom;
+    if (!ask.hidden && !ask.classList.contains('off')) { const a = ask.getBoundingClientRect(); if (a.height) cTop = Math.min(cTop, a.top); }
+    p.top = Math.max(0, Math.round((tr && tr.height ? tr.bottom : H.top) - H.top));
+    p.bottom = Math.max(0, Math.round(H.bottom - cTop));
+  }
+  const c = map.getPadding();
+  if (Math.abs(c.top - p.top) > 3 || Math.abs(c.bottom - p.bottom) > 3 || c.left || c.right) map.setPadding(p);
+}
+function trkZoom(ph) { return ph && ph.kind === 'ride' ? 14 : 16.5; }
+function trkFollow(fly) {
+  const map = state.map;
+  if (!map || !TRK.on) return;
+  setFollow(true);
+  trkPadding();
+  const pos = trkPos();
+  if (!pos) return;
+  if (typeof cam !== 'undefined') { cam.pLat = cam.tLat = pos[1]; cam.pLon = cam.tLon = pos[0]; }
+  TRK.zk = TRK.phKind;
+  map.easeTo({ center: pos, zoom: trkZoom({ kind: TRK.phKind }), duration: fly ? 900 : 600 });
+}
+function trkPos() {
+  const route = TRK.route;
+  if (!route) return null;
+  if (!TRK.sim && state.here) return [state.here.lon, state.here.lat];
+  const q = pointAt(route, TRK.d);
+  return route.fromXY(q.x, q.y);
+}
+function trkCamera() {
+  const map = state.map;
+  if (!map) return;
+  trkPadding();
+  if (!state.follow) {
+    // po przesunięciu mapy palcem wraca do śledzenia po 15 s
+    if (TRK.dragT && performance.now() - TRK.dragT > 15000) { TRK.dragT = 0; trkFollow(); }
+    return;
+  }
+  if (!TRK.sim && (map.isMoving() || map.isEasing?.())) return;
+  if (TRK.zk !== TRK.phKind) { trkFollow(); return; }
+  // symulacja (i brak GPS): kamera sama idzie za pozycją z rozkładu
+  if (TRK.sim || !state.here) {
+    const pos = trkPos();
+    if (!pos) return;
+    if (TRK.sim) state.meMarker?.setLngLat(pos);
+    // w symulacji podmieniamy cel kamery śledzącej (inaczej wracałaby do GPS)
+    if (TRK.sim && typeof cam !== 'undefined' && state.here) { cam.tLat = pos[1]; cam.tLon = pos[0]; }
+    else if (TRK.sim) map.jumpTo({ center: pos });
+    else map.easeTo({ center: pos, duration: 900, easing: (x) => x });
+  }
+}
+setTimeout(function hookDrag() {
+  if (!state.map) return setTimeout(hookDrag, 300);
+  state.map.on('dragstart', () => { if (TRK.on) TRK.dragT = performance.now(); });
+}, 300);
 
 function trkLoop() {
   if (TRK.on) {
@@ -474,6 +562,8 @@ function trkLoop() {
       const off = !!v && !(v === '#sheet-home' && document.body.classList.contains('home-mini'));
       $('#trk').classList.toggle('off', off); $('#trk-cap').classList.toggle('off', off); $('#trk-ask').classList.toggle('off', off);
       trkRender();
+      TRK.phKind = trkPhase(TRK.d, trkNow()).kind;
+      if (!off) trkCamera();
       if (!TRK.drawn && !state.route && !state.trip && !document.body.classList.contains('planning')) { setTransitOnMap(TRK.it); setDestMarker(state.trackDest); TRK.drawn = true; }
     } catch (e) { console.warn(e); }
   }
