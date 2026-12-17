@@ -1637,3 +1637,24 @@ body.home-mini .live-pop { left: 50%; right: auto; transform: translateX(-50%); 
 .ho-ic.apple svg { fill: #fff; stroke: none; }
 .ho-mini { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; color: rgba(235, 235, 245, 0.62); }
 .ho-chip { height: 32px; padding: 0 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.1); color: #f2f2f7; font-size: 13px; font-weight: 600; }
+
+/* ---------- Podróż komunikacją na ekranie głównym ---------- */
+.trk { position: absolute; z-index: 8; left: 10px; right: 10px; bottom: calc(var(--safe-b) + 84px); padding: 14px; border-radius: 24px;
+  background: rgba(28, 30, 38, 0.95); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  display: flex; flex-direction: column; gap: 12px; color: #f2f2f7; }
+.trk[hidden], .trk.off, body.planning .trk, body.navigating .trk, body.picking .trk { display: none; }
+body:not(.home-mini) .trk { bottom: calc(var(--safe-b) + 14px); }
+.trk-head { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
+.trk-head .ptr-txt span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.trk-mini { height: 150px; border-radius: 16px; overflow: hidden; background: #363c4a; position: relative; }
+.trk-mini[hidden] { display: none; }
+.trk-me { width: 16px; height: 16px; border-radius: 50%; background: #2f7cf6; border: 3px solid #fff; box-shadow: 0 0 0 6px rgba(47, 124, 246, 0.3); }
+.trk-stop { width: 20px; height: 20px; border-radius: 50%; background: #30d158; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.trk-foot { display: flex; align-items: center; gap: 10px; }
+.trk-eta { font-size: 16px; font-weight: 800; color: #30d158; font-variant-numeric: tabular-nums; }
+.trk-live { flex: 1; font-size: 13px; color: #a1a1aa; }
+.trk-live.ok { color: #30d158; }
+.trk-live.late { color: #ffb340; }
+.trk-x { flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
+.trk-x svg { width: 18px; height: 18px; stroke: #ff6961; stroke-width: 2.6; fill: none; stroke-linecap: round; }
+.trk-alarm { position: fixed; z-index: 60; }

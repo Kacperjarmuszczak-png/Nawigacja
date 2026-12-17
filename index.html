@@ -350,6 +350,34 @@
   </section>
 
   <!-- Nawigacja -->
+  <!-- Podróż komunikacją na ekranie głównym: mała karta (dojście z mapką, potem stacje) -->
+  <div class="trk" id="trk" hidden>
+    <div class="trk-head">
+      <span class="ptr-badge" id="trk-badge"></span>
+      <div class="ptr-txt"><b id="trk-t1">—</b><span id="trk-t2"></span></div>
+      <div class="ptr-num"><b id="trk-n">—</b><small id="trk-nu"></small></div>
+    </div>
+    <div class="trk-mini" id="trk-mini" hidden></div>
+    <div class="ptr-strip" id="trk-strip" hidden></div>
+    <div class="trk-foot">
+      <span class="trk-eta" id="trk-eta">—</span>
+      <span class="trk-live" id="trk-live"></span>
+      <button class="trk-x" id="trk-x" aria-label="Zakończ podróż"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+    </div>
+  </div>
+  <div class="ptr-alarm trk-alarm" id="trk-alarm" hidden>
+    <div class="ptr-al-card">
+      <span class="ptr-al-ic"><svg viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 20.5h4"/></svg></span>
+      <small>Następny przystanek</small>
+      <b id="trk-al-name">—</b>
+      <span id="trk-al-sub">—</span>
+      <div class="ptr-al-chips" id="trk-al-chips"></div>
+    </div>
+    <div class="ptr-al-bot">
+      <div class="ptr-al-next" id="trk-al-next"></div>
+      <button class="ptr-al-ok" id="trk-al-ok">OK, wysiadam</button>
+    </div>
+  </div>
   <div id="nav" hidden>
     <canvas id="focus"></canvas>
     <canvas id="wx-fx" hidden></canvas>
@@ -535,5 +563,6 @@
   <script src="js/navweather.js"></script>
   <script src="js/satellite.js"></script>
   <script src="js/home.js"></script>
+  <script src="js/triptrack.js"></script>
 </body>
 </html>
