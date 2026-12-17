@@ -1539,3 +1539,15 @@ body.home-mini .live-pop { left: 50%; right: auto; transform: translateX(-50%); 
 #nav.ns-petal .nav-wx { left: 12px; right: auto; top: auto; bottom: calc(var(--safe-b) + 248px); }
 #nav.ns-petal .island { top: calc(var(--safe-t) + 8px); }
 #nav.ns-petal .isl-panel { background: rgba(20, 22, 28, 0.97); }
+
+/* ---------- Dojedziesz też (inne linie na ten sam odcinek) ---------- */
+.alt-box { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1); }
+.alt-box:empty, .alt-box[hidden] { display: none; }
+.alt-wait { font-size: 13px; color: var(--muted, rgba(235, 235, 245, 0.6)); }
+.alt-head { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-bottom: 6px; }
+.alt-head svg { width: 18px; height: 18px; stroke: var(--accent); stroke-width: 2.2; fill: none; flex: none; }
+.alt-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; flex-wrap: wrap; }
+.alt-t { display: flex; gap: 8px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
+.alt-t .on { color: var(--accent); }
+.alt-row small { font-size: 12px; color: rgba(235, 235, 245, 0.6); }
+.alt-next { margin-top: 4px; font-size: 13px; color: rgba(235, 235, 245, 0.7); }

@@ -135,6 +135,7 @@ function parseItinerary(it) {
       delay: Math.round((start - sched) / 60000),
       delayEnd: Math.round((end - endSched) / 60000),
       tripId: l.tripId || null,
+      fromId: (l.from && l.from.stopId) || null,
       track: (l.from && (l.from.track || l.from.scheduledTrack)) || '',
       schedTrack: (l.from && l.from.scheduledTrack) || '',
       cancelled: mk !== 'walk' && !!(l.cancelled || l.tripCancelled || (l.from && l.from.cancelled)),
