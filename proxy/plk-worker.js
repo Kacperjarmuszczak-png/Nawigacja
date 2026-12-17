@@ -40,8 +40,10 @@ async function plk(env, path, params, ttlSec) {
     const v = await kv.get(key, 'json').catch(() => null);
     if (v) return remember(key, v, Math.min(ttlSec, 3600));
   }
-  // spacje / nowa linia przy wklejaniu klucza psują nagłówek – obcinamy je
-  const apiKey = String(env.PLK_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+  const raw = String(env.PLK_API_KEY || '');
+  // Klucz bywa wklejony razem z etykietą („X-API-Key: …”, „Bearer …”), cudzysłowami albo spacjami/enterami w środku.
+  const apiKey = raw.replace(/^\s*(x-api-key|api[\s_-]*key|klucz(\s+api)?|bearer)\s*[:=]?\s*/i, '')
+    .replace(/["'`]/g, '').replace(/\s+/g, '');
   const r = await fetch(key, { headers: { 'X-API-Key': apiKey, Accept: 'application/json' } });
   if (r.status === 404) return remember(key, null, Math.min(ttlSec, 600));
   if (!r.ok) {
@@ -51,7 +53,7 @@ async function plk(env, path, params, ttlSec) {
     const base = r.status === 429 ? 'Przekroczony limit zapytań PLK' : r.status === 401 || r.status === 403 ? 'Klucz PLK odrzucony' : 'PLK HTTP ' + r.status;
     const err = new Error(why ? `${base} – ${why}` : base);
     err.status = r.status === 429 ? 429 : 502;
-    err.plk = { status: r.status, code: b.errorCode || null, keyLength: apiKey.length };
+    err.plk = { status: r.status, code: b.errorCode || null, keyLength: apiKey.length, rawLength: raw.length };
     throw err;
   }
   const data = await r.json();
