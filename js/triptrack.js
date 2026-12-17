@@ -93,7 +93,7 @@ function trkMini(from, to, coords, ride) {
   if (!TRK.mini) {
     let style;
     try { style = state.map.getStyle(); } catch { return; }
-    TRK.mini = new maplibregl.Map({ container: box, style, interactive: false, attributionControl: false, center: [to.lon, to.lat], zoom: 15 });
+    TRK.mini = new maplibregl.Map({ container: box, style, interactive: false, attributionControl: false, center: [to.lon, to.lat], zoom: 14 });
     TRK.mini.on('styleimagemissing', (e) => { try { TRK.mini.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); } catch {} });
     TRK.mini.on('load', () => {
       TRK.mini.addSource('walk', { type: 'geojson', data: emptyFC() });
@@ -127,7 +127,7 @@ function trkMiniData() {
   b.extend([md.to.lon, md.to.lat]);
   if (key !== TRK.miniKey || performance.now() - (TRK.miniFit || 0) > 5000) {
     TRK.miniFit = performance.now();
-    try { m.resize(); m.fitBounds(b, { padding: 28, maxZoom: 17, duration: key !== TRK.miniKey ? 0 : 600 }); } catch {}
+    try { m.resize(); m.fitBounds(b, { padding: 36, maxZoom: 15, duration: key !== TRK.miniKey ? 0 : 600 }); } catch {}
   }
   if (m.getSource('walk')) TRK.miniKey = key;
 }
@@ -582,3 +582,23 @@ function trkLoop() {
   setTimeout(trkLoop, TRK.sim ? 400 : 1000);
 }
 trkLoop();
+
+/* ---------- Pytanie „Kontynuować trasę?” jako pływająca wysepka ---------- */
+// okno wznawiania z panelu startowego (schowanego w trybie mini) przenosimy nad mapę
+{
+  const r = $('#resume');
+  if (r) { document.body.appendChild(r); r.classList.add('resume-float'); }
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    // powrót do aplikacji po dłuższej przerwie (wyjście, zablokowany telefon) w trakcie podróży
+    if (!TRK.on || TRK.sim || !hiddenAt || Date.now() - hiddenAt < 60000) return;
+    const it = TRK.it;
+    $('#resume-title').textContent = `Kontynuować trasę do: ${state.trackDest?.name || it.station || 'celu'}?`;
+    const ph = trkPhase(trkPosition(), trkNow());
+    $('#resume-sub').textContent = ph.leg ? `${ph.kind === 'ride' ? 'Jedziesz' : 'Następnie'}: ${ph.leg.line} · cel ${fmtClock(it.end)}` : `Cel ${fmtClock(it.end)}`;
+    r.hidden = false;
+    $('#resume-yes').onclick = () => { r.hidden = true; trkFollow(true); };
+    $('#resume-no').onclick = () => { r.hidden = true; stopTracking(); };
+  });
+}
