@@ -1454,3 +1454,20 @@ body.satellite .fab#btn-sat, #nav-sat.active { color: var(--accent); }
   box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1); }
 .fd-end::before { content: ""; width: 14px; height: 14px; border-radius: 4px; background: var(--accent); }
 body.satellite #btn-3d { display: none; }
+
+/* ---------- Pojazdy na żywo: filtr ---------- */
+.live-pop { position: fixed; z-index: 12; right: 76px; bottom: calc(var(--sheet-h, 0px) + var(--safe-b) + 18px); width: min(300px, calc(100vw - 24px)); padding: 14px; border-radius: 24px; color: var(--text);
+  background: rgba(28, 30, 38, 0.86); -webkit-backdrop-filter: blur(30px) saturate(180%); backdrop-filter: blur(30px) saturate(180%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 14px 40px rgba(0, 0, 0, 0.35); }
+body.home-mini .live-pop { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(var(--safe-b) + 96px); }
+.lp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; font-size: 16px; }
+.lp-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lp-modes.off { opacity: 0.45; }
+.lp-mode { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 10px; border-radius: 16px; background: rgba(255, 255, 255, 0.06); color: rgba(235, 235, 245, 0.55); font-size: 14px; font-weight: 600; text-align: left;
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.1); }
+.lp-mode i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.1); flex: none; }
+.lp-mode i svg { width: 18px; height: 18px; }
+.lp-mode.on { color: #fff; background: color-mix(in srgb, var(--c) 22%, rgba(255, 255, 255, 0.04)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent); }
+.lp-mode.on i { background: var(--c); color: #fff; }
+.lp-hint { margin: 10px 2px 0; font-size: 12px; color: rgba(235, 235, 245, 0.62); }
+#btn-live.active { color: var(--accent); }

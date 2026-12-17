@@ -7,6 +7,7 @@
 
 const LIVE = {
   on: store.get('liveVeh', true),
+  modes: Object.assign({ rail: true, metro: true, tram: true, bus: true, ferry: true }, store.get('liveModes', {})),
   segs: [],          // odcinki: { id, coords, cum, len, t0, t1, ... }
   box: null, at: 0, busy: false, tick: 0, fetchT: 0, popup: null, sel: null,
   MINZ: 13,
@@ -131,6 +132,7 @@ function drawLive() {
   const v = vehiclesNow();
   const features = [];
   for (const [id, { s, pos }] of v) {
+    if (LIVE.modes[s.mk] === false) continue;
     features.push({
       type: 'Feature', geometry: { type: 'Point', coordinates: pos },
       // tramwaje na wierzchu, żeby nie ginęły pod autobusami
@@ -188,16 +190,55 @@ function liveLoop() {
   }, 1000);
 }
 
+function setLiveOn(on) {
+  LIVE.on = on;
+  store.set('liveVeh', on);
+  $('#set-live').checked = on;
+  $('#lp-all').checked = on;
+  $('#btn-live').classList.toggle('active', on);
+  $('#lp-modes').classList.toggle('off', !on);
+  if (on) fetchLive(true); else { closeVehicle(); drawLive(); }
+}
 $('#set-live').checked = LIVE.on;
-$('#set-live').addEventListener('change', (e) => {
-  LIVE.on = e.target.checked;
-  store.set('liveVeh', LIVE.on);
-  if (LIVE.on) fetchLive(true); else { closeVehicle(); drawLive(); }
+$('#set-live').addEventListener('change', (e) => setLiveOn(e.target.checked));
+
+/* ---------------- Filtr pojazdów: pociąg / metro / tramwaj / autobus ---------------- */
+
+const LIVE_MODES = [['rail', 'Pociągi', '#2f7cf6'], ['metro', 'Metro', '#e0393e'], ['tram', 'Tramwaje', '#f2a516'], ['bus', 'Autobusy', '#7b5cf0']];
+function renderLiveModes() {
+  $('#lp-modes').innerHTML = LIVE_MODES.map(([k, n, c]) =>
+    `<button class="lp-mode${LIVE.modes[k] !== false ? ' on' : ''}" data-k="${k}" style="--c:${c}" aria-pressed="${LIVE.modes[k] !== false}"><i>${svgIcon(k)}</i><span>${n}</span></button>`).join('');
+  $('#lp-modes').querySelectorAll('.lp-mode').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.k;
+    LIVE.modes[k] = LIVE.modes[k] === false;
+    store.set('liveModes', LIVE.modes);
+    if (!LIVE.on) setLiveOn(true);
+    if (LIVE.sel && LIVE.modes[vehiclesNow().get(LIVE.sel)?.s.mk] === false) closeVehicle();
+    renderLiveModes();
+    drawLive();
+  }));
+}
+function liveHint() {
+  const z = state.map ? state.map.getZoom() : 0;
+  $('#lp-hint').hidden = !LIVE.on || z >= LIVE.MINZ;
+}
+$('#btn-live').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const pop = $('#live-pop');
+  pop.hidden = !pop.hidden;
+  if (!pop.hidden) { renderLiveModes(); liveHint(); }
 });
+$('#lp-all').addEventListener('change', (e) => { setLiveOn(e.target.checked); liveHint(); });
+document.addEventListener('pointerdown', (e) => {
+  const pop = $('#live-pop');
+  if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('#btn-live')) pop.hidden = true;
+});
+setLiveOn(LIVE.on);
 
 (function initLive() {
   if (!state.map) { setTimeout(initLive, 200); return; }
   state.map.on('style.load', () => { LIVE.box = null; addLiveLayers(); });
+  state.map.on('zoomend', () => { if (!$('#live-pop').hidden) liveHint(); });
   if (state.mapReady && state.map.getSource('route')) addLiveLayers();
   liveLoop();
 })();

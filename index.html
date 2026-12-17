@@ -27,6 +27,10 @@
     <div class="fab-sep"></div>
     <button class="fab" id="btn-sat" aria-label="Widok satelitarny"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5M12 3.5C9.4 5.9 8.2 8.7 8.2 12s1.2 6.1 3.8 8.5"/></svg></button>
     <div class="fab-sep"></div>
+    <button class="fab" id="btn-live" aria-label="Pojazdy na żywo">
+      <svg viewBox="0 0 24 24"><rect x="6" y="5" width="12" height="13" rx="3"/><path d="M6 12h12M9 18l-2 3M15 18l2 3M9 2.5h6M12 2.5V5"/></svg>
+    </button>
+    <div class="fab-sep"></div>
     <button class="fab" id="btn-traffic" aria-label="Ruch drogowy">
       <svg viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="4"/><circle cx="12" cy="7" r="1.6" class="fill tl-r"/><circle cx="12" cy="12" r="1.6" class="fill tl-y"/><circle cx="12" cy="17" r="1.6" class="fill tl-g"/></svg>
     </button>
@@ -34,6 +38,13 @@
     <button class="fab" id="btn-locate" aria-label="Moja lokalizacja">
       <svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.6l7 2.6 2.6 7z" class="fill"/></svg>
     </button>
+  </div>
+
+  <!-- Pojazdy na żywo: które pokazywać na mapie -->
+  <div class="live-pop" id="live-pop" hidden>
+    <div class="lp-head"><b>Pojazdy na żywo</b><input type="checkbox" class="switch" id="lp-all" aria-label="Pokazuj pojazdy na żywo"></div>
+    <div class="lp-modes" id="lp-modes"></div>
+    <p class="lp-hint" id="lp-hint">Przybliż mapę, aby zobaczyć pojazdy.</p>
   </div>
 
   <!-- Wyspa startowa: wyszukiwanie, pogoda, ulubione i skróty w jednym miejscu -->
