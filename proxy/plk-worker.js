@@ -53,7 +53,11 @@ async function plk(env, path, params, ttlSec) {
     const base = r.status === 429 ? 'Przekroczony limit zapytań PLK' : r.status === 401 || r.status === 403 ? 'Klucz PLK odrzucony' : 'PLK HTTP ' + r.status;
     const err = new Error(why ? `${base} – ${why}` : base);
     err.status = r.status === 429 ? 429 : 502;
-    err.plk = { status: r.status, code: b.errorCode || null, keyLength: apiKey.length, rawLength: raw.length };
+    err.plk = { status: r.status, code: b.errorCode || null, keyLength: apiKey.length, rawLength: raw.length,
+      // diagnostyka bez ujawniania klucza: ile myślników/podkreśleń i jakie znaki zostały usunięte
+      dashes: (apiKey.match(/-/g) || []).length, underscores: (apiKey.match(/_/g) || []).length,
+      removed: [...raw].filter((c) => !apiKey.includes(c) || /\s/.test(c)).slice(0, 8).map((c) => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')),
+      nonAscii: [...apiKey].filter((c) => c.codePointAt(0) > 126).length };
     throw err;
   }
   const data = await r.json();
