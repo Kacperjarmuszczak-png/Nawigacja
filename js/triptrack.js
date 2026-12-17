@@ -64,6 +64,8 @@ function trkPosition() {
     const nr = nearest(route, x, y, Math.max(0, TRK.idx - 300), Math.min(route.xy.length - 1, TRK.idx + 6000));
     if (nr.off < 150) { d = nr.d; TRK.idx = nr.i; }
   }
+  // „Wsiadłem” / „Wysiadłem” przesuwają pozycję co najmniej do tego miejsca
+  if (TRK.floor) d = Math.max(d, TRK.floor);
   // bez cofania się po drobnych skokach GPS
   if (d < TRK.d - 60 || d > TRK.d) TRK.d = d;
   return TRK.d;
@@ -247,6 +249,7 @@ function trkRender() {
     else if (performance.now() - TRK.done > 90000) stopTracking();
   }
   trkTop(ph, t);
+  trkAsk(ph);
   if (ph.kind !== 'ride' && !$('#trk-alarm').hidden) trkAlarmClose();
   // przesiadka: po wyjściu z pojazdu sam komunikat, bez klikania
   if ((ph.kind === 'walk' || ph.kind === 'wait') && ph.board !== TRK.route.steps.find((x) => x.type === 'board') && !TRK.xfer.has(ph.board.leg)) {
@@ -264,6 +267,62 @@ function trkRender() {
   live.textContent = liveTxt || pre + (TRK.sim ? 'symulacja' : dl == null ? 'wg rozkładu' : dl > 0 ? `opóźnienie ${dl} min` : 'na czas');
   live.className = 'trk-live' + (!TRK.sim && dl != null ? (dl > 0 ? ' late' : ' ok') : '');
 }
+
+/* ---------- Mała wysepka z pytaniem nad kartą ---------- */
+
+function trkAsk(ph) {
+  const box = $('#trk-ask');
+  let q = null;
+  if (ph.kind === 'walk' || ph.kind === 'wait') q = { k: 'board', q: `${ph.leg.line} · ${fmtClock(ph.leg.start)}`, no: 'Nie wsiadłem', yes: 'Wsiadłem' };
+  else if (ph.kind === 'ride') q = { k: 'ride', q: trkBase(ph.leg.to.name), no: 'Jadę dalej', yes: 'Wysiadłem' };
+  TRK.ask = q ? { ...q, ph } : null;
+  box.hidden = !q;
+  if (!q) return;
+  $('#ta-q').textContent = q.q; $('#ta-no').textContent = q.no; $('#ta-yes').textContent = q.yes;
+  // nad kartą albo nad kapsułką
+  const ref = TRK.min ? $('#trk-cap') : $('#trk');
+  const r = ref.getBoundingClientRect(), H = (box.offsetParent || document.body).getBoundingClientRect().bottom;
+  if (r.height) box.style.bottom = Math.round(H - r.top + 8) + 'px';
+}
+function trkAnswer(yes) {
+  const a = TRK.ask;
+  if (!a) return;
+  const ph = a.ph;
+  if (a.k === 'board') {
+    if (yes) {
+      // wsiadłem: od razu jazda i cała trasa na mapie
+      TRK.floor = Math.max(TRK.floor || 0, ph.board.at + 45);
+      if (TRK.sim && trkNow() < ph.leg.start.getTime()) { TRK.s0 = ph.leg.start.getTime() + 31000; TRK.t0 = performance.now(); }
+      if (state.map) fitTrip(TRK.it);
+      speak(`Jedziesz: ${ph.leg.line} w kierunku ${trkBase(ph.leg.headsign || ph.leg.to.name)}.`);
+    } else {
+      // nie wsiadłem: nowe połączenie do celu od teraz
+      const dest = state.trackDest;
+      stopTracking();
+      if (dest) {
+        toast('Szukam nowego połączenia…');
+        state.when = null; state.mode = 'transit'; store.set('mode', 'transit');
+        document.querySelectorAll('#pl-modes button').forEach((b) => b.classList.toggle('active', b.dataset.mode === 'transit'));
+        selectDest(dest, false);
+      }
+      return;
+    }
+  } else if (a.k === 'ride') {
+    if (yes) {
+      // wysiadłem: pokaż drogę dalej (przesiadka albo cel)
+      TRK.floor = Math.max(TRK.floor || 0, ph.alight.at + 1);
+      TRK.alarmed.add(ph.board.leg); trkAlarmClose();
+      if (TRK.min) trkMin(false);
+    } else {
+      trkAlarmClose();
+      toast('OK, jedziesz dalej');
+    }
+  }
+  TRK.key = '';
+  trkRender();
+}
+$('#ta-yes').addEventListener('click', () => trkAnswer(true));
+$('#ta-no').addEventListener('click', () => trkAnswer(false));
 
 /* ---------- Postęp u góry ---------- */
 
@@ -335,7 +394,7 @@ function startTracking(it, sim) {
   TRK.s0 = Math.min(Date.now(), it.start.getTime() - 60000);
   if (sim) TRK.s0 = it.start.getTime() - 30000;
   TRK.t0 = performance.now();
-  TRK.d = 0; TRK.idx = 0; TRK.key = ''; TRK.done = 0; TRK.alarmed = new Set(); TRK.xfer = new Set(); TRK.on = true; TRK.drawn = false;
+  TRK.d = 0; TRK.idx = 0; TRK.key = ''; TRK.done = 0; TRK.alarmed = new Set(); TRK.xfer = new Set(); TRK.floor = 0; TRK.ask = null; TRK.on = true; TRK.drawn = false;
   // zostajemy na ekranie głównym: plan zamknięty, trasa narysowana na mapie
   const dest = state.dest;
   closeTrip();
@@ -358,7 +417,7 @@ function stopTracking(quiet) {
   if (!TRK.on) return;
   TRK.on = false;
   if (TRK.rt) clearInterval(TRK.rt); TRK.rt = null;
-  $('#trk').hidden = true; $('#trk-top').hidden = true; $('#trk-cap').hidden = true; trkAlarmClose(); trkMiniHide();
+  $('#trk').hidden = true; $('#trk-top').hidden = true; $('#trk-cap').hidden = true; $('#trk-ask').hidden = true; trkAlarmClose(); trkMiniHide();
   document.body.classList.remove('tracking');
   if (TRK.mini) { try { TRK.mini.remove(); } catch {} TRK.mini = null; }
   if (!quiet) {
@@ -413,7 +472,7 @@ function trkLoop() {
     try {
       const v = typeof visibleSheet === 'function' ? visibleSheet() : null;
       const off = !!v && !(v === '#sheet-home' && document.body.classList.contains('home-mini'));
-      $('#trk').classList.toggle('off', off); $('#trk-cap').classList.toggle('off', off);
+      $('#trk').classList.toggle('off', off); $('#trk-cap').classList.toggle('off', off); $('#trk-ask').classList.toggle('off', off);
       trkRender();
       if (!TRK.drawn && !state.route && !state.trip && !document.body.classList.contains('planning')) { setTransitOnMap(TRK.it); setDestMarker(state.trackDest); TRK.drawn = true; }
     } catch (e) { console.warn(e); }

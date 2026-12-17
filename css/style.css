@@ -1743,3 +1743,14 @@ body:not(.home-mini) .trk-cap { bottom: calc(var(--safe-b) + 14px); }
 .xf-ok svg { width: 12px; height: 12px; stroke: #30d158; stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .trk-dist { position: absolute; z-index: 2; left: 10px; bottom: 8px; padding: 4px 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 12px; font-weight: 700; pointer-events: none; }
 .trk-dist[hidden] { display: none; }
+
+/* Mała wysepka nad kartą: Wsiadłem / Nie wsiadłem, Wysiadłem / Jadę dalej */
+.trk-ask { position: absolute; z-index: 9; left: 50%; transform: translateX(-50%); bottom: 300px; max-width: calc(100% - 20px); box-sizing: border-box;
+  display: flex; align-items: center; gap: 6px; padding: 5px 5px 5px 14px; border-radius: 24px; color: #f2f2f7;
+  background: rgba(28, 30, 38, 0.95); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  animation: ti-in 0.3s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.trk-ask[hidden], .trk-ask.off, body.planning .trk-ask, body.navigating .trk-ask, body.picking .trk-ask { display: none; }
+.ta-q { min-width: 0; font-size: 13px; color: #a1a1aa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 2px; }
+.ta-b { flex: none; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 14px; font-weight: 800; white-space: nowrap; }
+.ta-no { background: rgba(255, 255, 255, 0.1); color: #f2f2f7; }
+.ta-yes { background: #30d158; color: #06240f; }
