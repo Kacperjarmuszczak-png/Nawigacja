@@ -2085,11 +2085,25 @@ function updateIsland(j) {
 }
 
 let islListT = 0;
+// Lista w wyspie: przewijanie przez użytkownika ma pierwszeństwo — nie odświeżamy jej w trakcie
+// przewijania i nie wracamy sami do bieżącej stacji przez 20 s od ostatniego dotyku
+const ISL_TOUCH = { t: -1e9, down: false, next: '' };
+{
+  const lb = $('#isl-list');
+  const mark = () => { ISL_TOUCH.t = performance.now(); };
+  lb.addEventListener('touchstart', () => { ISL_TOUCH.down = true; mark(); }, { passive: true });
+  lb.addEventListener('touchend', () => { ISL_TOUCH.down = false; mark(); }, { passive: true });
+  lb.addEventListener('touchcancel', () => { ISL_TOUCH.down = false; mark(); }, { passive: true });
+  lb.addEventListener('wheel', mark, { passive: true });
+  lb.addEventListener('pointerdown', mark);
+  lb.addEventListener('scroll', () => { if (ISL_TOUCH.down || performance.now() - ISL_TOUCH.t < 1500) mark(); }, { passive: true });
+}
 function renderIslandList(force) {
   const n = state.nav;
   if (!n) return;
   const now = performance.now();
   if (!force && now - islListT < 1000) return;
+  if (!force && (ISL_TOUCH.down || now - ISL_TOUCH.t < 2500)) return; // użytkownik przewija
   islListT = now;
   const route = state.route, box = $('#isl-list');
   if (route.mode === 'transit' && state.trip) {
@@ -2119,8 +2133,17 @@ function renderIslandList(force) {
         </div>`);
       }
     });
+    const top = box.scrollTop;
     box.innerHTML = rows.join('') || '<div class="muted">Brak danych o stacjach</div>';
-    box.querySelector('.st-row.next')?.scrollIntoView({ block: 'nearest' });
+    box.scrollTop = top;
+    const nx = box.querySelector('.st-row.next');
+    const key = nx ? nx.querySelector('.st-name b')?.textContent + '|' + [...box.querySelectorAll('.st-row')].indexOf(nx) : '';
+    // do bieżącej stacji przewijamy tylko przy otwarciu albo gdy pojazd dojechał dalej, a użytkownik dawno nie przewijał
+    if (nx && (force || (key !== ISL_TOUCH.next && now - ISL_TOUCH.t > 20000))) {
+      const bt = box.getBoundingClientRect(), r = nx.getBoundingClientRect();
+      if (r.top < bt.top || r.bottom > bt.bottom) box.scrollTop += r.top - bt.top - 8;
+    }
+    ISL_TOUCH.next = key;
   } else {
     $('#isl-sec-title').textContent = 'Następne manewry';
     const j = route.steps.findIndex((s, k) => k > 0 && s.at > n.d + 2);
@@ -2248,7 +2271,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '52';
+const APP_VERSION = '53';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
