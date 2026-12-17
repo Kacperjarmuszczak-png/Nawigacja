@@ -335,16 +335,12 @@ async function fetchTransit(time) {
   // „od godziny”: nic wcześniejszego niż wybrana pora (zapas 1 min)
   if (!state.arriveBy) list = list.filter((i) => i.start >= time.getTime() - 60000 || i.legs.find((l) => !l.walk)?.start >= time.getTime() - 60000);
   const direct = directRaw.map(parseItinerary).filter((i) => i.legs.length);
-  // Bez bezsensownych przejazdów: długi spacer + 2 min autobusem pod sam cel.
-  // Jeśli cały odcinek pieszo jest prawie tak samo szybki (zysk < 8 min) albo jazdy
-  // jest mniej niż 5 min przy ponad 15 min chodzenia — takie połączenie pomijamy.
-  const walkDirect = direct.find((i) => i.legs.every((l) => l.walk));
-  const walkDur = walkDirect ? walkDirect.dur : haversine(from, to) * 1.3 / 1.25;
+  // W trybie komunikacji pokazujemy połączenia komunikacją, nawet gdy pieszo byłoby szybciej.
+  // Odrzucamy tylko bezsensowne: bez żadnej jazdy albo < 5 min jazdy przy ponad 15 min chodzenia.
   list = list.filter((it) => {
     const ride = it.legs.reduce((a, l) => a + (l.walk ? 0 : l.dur), 0);
     const walked = it.legs.reduce((a, l) => a + (l.walk ? l.dur : 0), 0);
-    if (ride < 5 * 60 && walked > 15 * 60) return false;
-    return walkDur > 3600 || it.dur < walkDur - 8 * 60;
+    return ride > 0 && !(ride < 5 * 60 && walked > 15 * 60);
   });
   if (isSettlement(to)) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
   else list = dedupeItins(list);
@@ -440,12 +436,15 @@ function renderTransitList(list, walkOnly) {
     // Bez autobusu/tramwaju/pociągu nie prowadzimy w tej aplikacji – pieszo prowadzą Mapy Petal, Google lub Apple
     const w = list[0];
     const dist = w.legs.reduce((a, l) => a + (l.dist || 0), 0);
-    box.innerHTML = `<div class="note">Najszybciej będzie pieszo.</div>
+    const later = new Date((state.when || new Date()).getTime() + 3 * 3600000);
+    box.innerHTML = `<div class="note">Brak połączeń komunikacją do tego miejsca – możesz dojść pieszo.</div>
       <div class="walk-only">
         <div class="wo-top">${svgIcon('walk')}<b>${Math.round(w.dur / 60)} min pieszo</b><span>${fmtClock(w.start)} – ${fmtClock(w.end)}${dist ? ' · ' + fmtDist(dist).s : ''}</span></div>
         <div class="ho-cap">Prowadź pieszo w aplikacji</div>
         <div class="ho-row">${typeof HO_APPS !== 'undefined' ? HO_APPS.map((a) => `<button class="ho-btn" data-app="${a.k}">${hoIcon(a)}<b>${a.n}</b></button>`).join('') : ''}</div>
-      </div>`;
+      </div>
+      <button class="btn secondary more" id="tr-later">Szukaj komunikacji od ${fmtClock(later)}</button>`;
+    $('#tr-later').addEventListener('click', () => { state.when = later; state.arriveBy = false; updatePlanner(); plan(); });
     box.querySelectorAll('.walk-only .ho-btn').forEach((b) => b.addEventListener('click', () => {
       if (state.dest) handoff(b.dataset.app, state.dest, 'foot', state.from || null);
     }));
