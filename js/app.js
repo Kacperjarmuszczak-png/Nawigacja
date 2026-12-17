@@ -1758,9 +1758,9 @@ function updateLaneMap(route, nav) {
 function placePuck() {
   const map = state.map, nav = $('#nav');
   if (!map || nav.hidden) return;
-  const nb = (nav.classList.contains('ns-dock') ? $('#fdock .fd-card') : $('.nav-bottom')).getBoundingClientRect();
+  const nb = (nav.classList.contains('ns-petal') ? $('#pt .pt-sheet') : nav.classList.contains('ns-dock') ? $('#fdock .fd-card') : $('.nav-bottom')).getBoundingClientRect();
   const H = innerHeight;
-  const y = clamp(nb.top - 64, H * 0.5, H * 0.8);
+  const y = clamp(nb.top - (nav.classList.contains('ns-petal') ? 120 : 64), H * 0.5, H * 0.8);
   nav.style.setProperty('--puck-y', y + 'px');
   map.setPadding({ top: Math.max(0, 2 * y - H), bottom: 0, left: 0, right: 0 });
 }
@@ -2246,7 +2246,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '49';
+const APP_VERSION = '50';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {

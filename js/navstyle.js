@@ -6,6 +6,7 @@
    ========================================================= */
 
 const NAV_STYLES = [
+  { k: 'petal', n: 'Petal', d: 'Niebieski baner, podgląd skrzyżowania i biały panel' },
   { k: 'dock', n: 'Oś na dole', d: 'Prędkość, manewr i kolejne skręty w karcie na dole' },
   { k: 'corner', n: 'Narożnik', d: 'Mały kafelek z podglądem skrzyżowania w lewym rogu' },
   { k: 'compact', n: 'Kompakt', d: 'Niewielka karta skrętu po lewej, reszta to mapa' },
@@ -14,7 +15,7 @@ const NAV_STYLES = [
   { k: 'classic', n: 'Klasyczny', d: 'Duża karta na całą szerokość' },
 ];
 // jeden styl nawigacji: „Oś na dole” (wybór stylów usunięty)
-let navStyle = 'dock';
+let navStyle = 'petal';
 
 function applyNavStyle() {
   const el = $('#nav');

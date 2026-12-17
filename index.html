@@ -425,6 +425,33 @@
         </div>
       </div>
     </div>
+    <!-- Styl Petal: niebieski baner, podgląd skrzyżowania, pasy, biały panel na dole -->
+    <div class="pt" id="pt">
+      <div class="pt-top">
+        <div class="pt-ban">
+          <div class="pt-main">
+            <div class="pt-ic" id="pt-ic"></div>
+            <div class="pt-txt"><b id="pt-dist">—</b><span id="pt-road">—</span></div>
+          </div>
+          <div class="pt-then" id="pt-then" hidden><small>Potem</small><i id="pt-then-ic"></i></div>
+        </div>
+        <div class="pt-jv" id="pt-jv" hidden><canvas id="pt-cv"></canvas></div>
+        <div class="pt-lanes" id="pt-lanes" hidden></div>
+      </div>
+      <div class="pt-side">
+        <button class="pt-btn" id="pt-voice" aria-label="Głos"></button>
+        <button class="pt-btn" id="pt-over" aria-label="Cała trasa"><svg viewBox="0 0 24 24"><path d="M6 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM8.5 17h6a3 3 0 0 0 0-6h-5a3 3 0 0 1 0-6h6"/></svg></button>
+        <button class="pt-btn" id="pt-zin" aria-label="Przybliż"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="pt-btn" id="pt-zout" aria-label="Oddal"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+      </div>
+      <div class="pt-speed" id="pt-speed" hidden><div class="pt-lim" id="pt-lim" hidden></div><div class="pt-kmh"><b id="pt-kmh">0</b><small>km/h</small></div></div>
+      <div class="pt-street off" id="pt-street"></div>
+      <div class="pt-sheet">
+        <button class="pt-x" id="pt-x" aria-label="Zakończ"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>
+        <div class="pt-sum"><b id="pt-time">—</b><span id="pt-sub">—</span></div>
+        <button class="pt-more" id="pt-more" aria-label="Więcej"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/></svg></button>
+      </div>
+    </div>
     <div class="speed-box" id="speed-box" hidden>
       <div class="speed-limit" id="speed-limit" hidden><b id="speed-limit-v">50</b></div>
       <div class="speed-now" id="speed-now"><b id="speed-now-v">0</b><small>km/h</small></div>
@@ -463,6 +490,7 @@
   <script src="js/traffic.js"></script>
   <script src="js/navstyle.js"></script>
   <script src="js/navdock.js"></script>
+  <script src="js/navpetal.js"></script>
   <script src="js/navweather.js"></script>
   <script src="js/satellite.js"></script>
   <script src="js/home.js"></script>
