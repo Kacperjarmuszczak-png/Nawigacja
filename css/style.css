@@ -1758,3 +1758,7 @@ body:not(.home-mini) .trk-cap { bottom: calc(var(--safe-b) + 14px); }
 /* W trakcie podróży: karta nisko, bez paska przycisków mapy */
 body.tracking .fab-stack { display: none; }
 body.tracking .trk, body.tracking .trk-cap { bottom: calc(var(--safe-b) + 10px); }
+
+/* Mapka zawsze w karcie; przy jeździe trochę niższa */
+.trk.riding .trk-mini { height: 120px; }
+.trk-alarm { display: none !important; }

@@ -86,7 +86,7 @@ function trkPhase(d, t) {
 
 /* ---------- Mała mapka dojścia ---------- */
 
-function trkMini(from, to, coords) {
+function trkMini(from, to, coords, ride) {
   const box = $('#trk-mini');
   box.hidden = false;
   if (!window.maplibregl || !state.map) return;
@@ -98,6 +98,9 @@ function trkMini(from, to, coords) {
     TRK.mini.on('load', () => {
       TRK.mini.addSource('walk', { type: 'geojson', data: emptyFC() });
       TRK.mini.addLayer({ id: 'walk', type: 'line', source: 'walk', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 4, 'line-dasharray': [0.4, 1.8] } });
+      TRK.mini.addSource('ride', { type: 'geojson', data: emptyFC() });
+      TRK.mini.addLayer({ id: 'ride-c', type: 'line', source: 'ride', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#0b0f1a', 'line-width': 8 } });
+      TRK.mini.addLayer({ id: 'ride', type: 'line', source: 'ride', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['coalesce', ['get', 'c'], '#ff7a1a'], 'line-width': 5 } });
       TRK.miniKey = '';
       trkMiniData();
     });
@@ -106,7 +109,7 @@ function trkMini(from, to, coords) {
     TRK.meMk = new maplibregl.Marker({ element: me }).setLngLat([from.lon, from.lat]).addTo(TRK.mini);
     TRK.stMk = new maplibregl.Marker({ element: st }).setLngLat([to.lon, to.lat]).addTo(TRK.mini);
   }
-  TRK.miniData = { from, to, coords };
+  TRK.miniData = { from, to, coords, ride: ride || null };
   trkMiniData();
 }
 function trkMiniData() {
@@ -114,9 +117,11 @@ function trkMiniData() {
   if (!m || !md) return;
   TRK.meMk.setLngLat([md.from.lon, md.from.lat]);
   TRK.stMk.setLngLat([md.to.lon, md.to.lat]);
-  const key = md.coords.length + '|' + md.to.lat.toFixed(5);
+  const key = md.coords.length + '|' + md.to.lat.toFixed(5) + '|' + (md.ride || '');
   if (m.getSource('walk') && key !== TRK.miniKey) {
-    m.getSource('walk').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: md.coords } });
+    const line = md.coords.length > 1 ? { type: 'Feature', properties: { c: md.ride }, geometry: { type: 'LineString', coordinates: md.coords } } : emptyFC();
+    m.getSource('walk').setData(md.ride ? emptyFC() : line);
+    m.getSource('ride').setData(md.ride ? line : emptyFC());
   }
   const b = new maplibregl.LngLatBounds([md.from.lon, md.from.lat], [md.from.lon, md.from.lat]);
   b.extend([md.to.lon, md.to.lat]);
@@ -193,8 +198,9 @@ function trkRender() {
     const coords = [pos, ...route.coords.slice(i0 + 1, i1 + 1), [target.lon, target.lat]];
     trkMini(me, target, coords);
   } else if (ph.kind === 'wait') {
-    trkMiniHide(); strip.hidden = true; TRK.key = '';
+    strip.hidden = true; TRK.key = '';
     const leg = ph.leg;
+    trkMini(me, { lat: leg.from.lat, lon: leg.from.lon }, [pos, [leg.from.lon, leg.from.lat]]);
     setBadge(leg);
     $('#trk-t1').textContent = `Czekaj: ${leg.line} → ${leg.headsign || leg.to.name}`;
     $('#trk-t2').textContent = `${leg.from.name}${leg.track ? ' · ' + fmtTrack(leg.track) : ''} · odjazd ${fmtClock(leg.start)}`;
@@ -203,9 +209,14 @@ function trkRender() {
     big(leg, `${leg.track ? fmtTrack(leg.track) + ' · ' : ''}czekaj na przystanku`); pre = (m ? `za ${m} min` : 'odjeżdża teraz') + ' · ';
     cap(leg, `Odjazd ${fmtClock(leg.start)} · ${trkBase(leg.from.name)}`, m ? `${m} min` : 'teraz');
   } else if (ph.kind === 'ride') {
-    trkMiniHide(); big(null);
+    big(null);
     $('#trk .trk-head').hidden = true;
     const { board, alight, leg } = ph;
+    {
+      // mapka: dalsza trasa pojazdu aż do wysiadki
+      const i0 = segIndex(route, d), i1 = segIndex(route, alight.at);
+      trkMini(me, { lat: leg.to.lat, lon: leg.to.lon }, [pos, ...route.coords.slice(i0 + 1, i1 + 1), [leg.to.lon, leg.to.lat]], leg.color);
+    }
     const P = [board.at, ...alight.stopsAt];
     const names = [leg.from.name, ...leg.stops.map((s) => s.name), leg.to.name];
     const times = [leg.start, ...leg.stops.map((s) => s.time), leg.end];
@@ -229,7 +240,7 @@ function trkRender() {
       tb.style.setProperty('--c', leg.color);
       $('#rd-head').textContent = `→ ${leg.headsign || leg.to.name}`;
       const row = (k, cls, label) => `<div class="rd-row ${cls}" style="--c:${leg.color}"><i></i><span>${escapeHtml(label || names[k])}</span><em>${fmtClock(times[k])}</em></div>`;
-      const last = n - 1, upto = Math.min(nx + 3, last);
+      const last = n - 1, upto = Math.min(nx + 2, last);
       let h = '';
       for (let k = nx; k < upto; k++) h += row(k, k === nx ? 'next' : '');
       if (last - upto > 0) h += `<div class="rd-more">… jeszcze ${last - upto} ${plural(last - upto, 'stacja', 'stacje', 'stacji')}</div>`;
@@ -239,8 +250,9 @@ function trkRender() {
     $('#trk-ride').hidden = false;
     if (left === 1 && !TRK.alarmed.has(board.leg)) { TRK.alarmed.add(board.leg); trkAlarm(ph); }
   } else {
-    trkMiniHide(); strip.hidden = true; big(null);
+    strip.hidden = true; big(null);
     setBadge(null);
+    { const L = it.legs[it.legs.length - 1]; trkMini(me, { lat: L.to.lat, lon: L.to.lon }, [pos, [L.to.lon, L.to.lat]]); }
     $('#trk-t1').textContent = 'Jesteś u celu';
     $('#trk-t2').textContent = state.trackDest?.name || it.station || '';
     $('#trk-n').textContent = ''; $('#trk-nu').textContent = '';
@@ -250,6 +262,7 @@ function trkRender() {
   }
   trkTop(ph, t);
   trkAsk(ph);
+  $('#trk').classList.toggle('riding', ph.kind === 'ride');
   if (ph.kind !== 'ride' && !$('#trk-alarm').hidden) trkAlarmClose();
   // przesiadka: po wyjściu z pojazdu sam komunikat, bez klikania
   if ((ph.kind === 'walk' || ph.kind === 'wait') && ph.board !== TRK.route.steps.find((x) => x.type === 'board') && !TRK.xfer.has(ph.board.leg)) {
@@ -376,8 +389,7 @@ function trkAlarm(ph) {
   $('#trk-al-next').innerHTML = nextRide
     ? `${trkI(VEH[nextRide.mode]?.i || 'bus')}<span>Potem ${escapeHtml(nextRide.line)} z ${escapeHtml(nextRide.from.name)}</span><b>${fmtClock(nextRide.start)}</b>`
     : `${trkI('walk')}<span>Potem ${walk ? Math.max(1, Math.round(walk.dur / 60)) + ' min pieszo' : 'jesteś'} do celu</span><b>${fmtClock(it.end)}</b>`;
-  $('#trk-alarm').hidden = false;
-  clearTimeout(TRK.alT); TRK.alT = setTimeout(trkAlarmClose, 25000); // znika sam
+  // bez dużego okna: tylko głos, wibracja i powiadomienie (karta z mapą zostaje)
   speak(`Następny przystanek: ${trkBase(leg.to.name)}. Przygotuj się do wysiadania.`);
   try { navigator.vibrate && navigator.vibrate([350, 150, 350, 150, 350]); } catch {}
   if (typeof notify === 'function') notify('Wysiadaj na następnym', `${leg.to.name} · ${leg.line}`);

@@ -1,4 +1,4 @@
-const CACHE = 'nawigacja-v63';
+const CACHE = 'nawigacja-v64';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/mapstyle.js', 'js/app.js', 'js/voice.js', 'js/transit.js', 'js/handoff.js', 'js/altlines.js', 'js/extras.js', 'js/boards.js', 'js/live.js', 'js/shops.js', 'js/traffic.js', 'js/navstyle.js', 'js/navdock.js', 'js/navpetal.js', 'js/navtransit.js', 'js/navweather.js', 'js/satellite.js', 'js/home.js', 'js/triptrack.js', 'version.json',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
