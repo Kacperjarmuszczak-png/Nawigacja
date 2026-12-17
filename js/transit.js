@@ -189,6 +189,36 @@ function isSettlement(p) {
   const sub = String(p.sub || '').trim(), name = String(p.name || '').trim();
   return !/\d/.test(name) && (!sub || sub === name || /^(powiat|województwo|gmina|voivodeship|county)/i.test(sub) || /(powiat|województwo)/i.test(sub) && !/\d/.test(sub));
 }
+// Jak w Koleo: tylko najlepsze połączenia.
+// 1) Odrzucamy połączenie, gdy jest inne, które startuje nie wcześniej, dojeżdża nie później
+//    i ma co najwyżej jedną przesiadkę więcej (np. 02:50 → 08:04, gdy jest 03:21 → 07:55);
+//    połączenia bez przesiadek zostają, chyba że jest inne bez przesiadek i lepsze.
+// 2) Z tym samym pierwszym pociągiem/autobusem zostawiamy najszybszy wariant
+//    i ten z najmniejszą liczbą przesiadek — bez kilku prawie identycznych.
+function bestItins(list) {
+  const better = (b, a) => b.start >= a.start && b.end <= a.end && (
+    (b.transfers <= a.transfers && (b.start > a.start || b.end < a.end || b.transfers < a.transfers))
+    // jedna przesiadka więcej opłaca się tylko, gdy oszczędza min. 5 min (i nie zastępuje jazdy bez przesiadek)
+    || (a.transfers > 0 && b.transfers === a.transfers + 1 && a.end - b.end >= 5 * 60000));
+  let out = list.filter((a) => !list.some((b) => b !== a && better(b, a)));
+  const groups = new Map();
+  for (const it of out) {
+    const r = it.legs.find((l) => !l.walk);
+    const k = r ? r.line + '@' + r.start.getTime() : 'walk' + it.start.getTime();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(it);
+  }
+  out = [];
+  for (const g of groups.values()) {
+    // najszybszy, ale jeśli inny wariant jest najwyżej 5 min wolniejszy z mniejszą liczbą przesiadek — ten
+    const t0 = Math.min(...g.map((x) => +x.end));
+    const fast = g.filter((x) => x.end - t0 <= 5 * 60000).reduce((x, y) => (y.transfers < x.transfers || (y.transfers === x.transfers && y.end < x.end) ? y : x));
+    const few = g.reduce((x, y) => (y.transfers < x.transfers || (y.transfers === x.transfers && y.end < x.end) ? y : x));
+    out.push(fast);
+    if (few !== fast) out.push(few);
+  }
+  return out.sort((a, b) => (state.arriveBy ? b.end - a.end : a.start - b.start) || a.end - b.end);
+}
 function dedupeItins(list) {
   const best = new Map();
   for (const it of list) {
@@ -317,6 +347,7 @@ async function fetchTransit(time) {
   });
   if (isSettlement(to)) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
   else list = dedupeItins(list);
+  list = bestItins(list);
   return { list, direct };
 }
 
@@ -351,6 +382,7 @@ async function loadLater() {
     const { list } = await fetchTransit(t);
     const seen = new Set(lastItins.map((i) => i.start.getTime() + '|' + i.end.getTime()));
     list.forEach((i) => { if (!seen.has(i.start.getTime() + '|' + i.end.getTime())) lastItins.push(i); });
+    lastItins = bestItins(lastItins);
     renderTransitList(lastItins, false);
   } catch {
     toast('Nie udało się wczytać kolejnych połączeń');
