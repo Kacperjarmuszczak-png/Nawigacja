@@ -42,11 +42,20 @@ async function plk(env, path, params, ttlSec) {
   }
   const raw = String(env.PLK_API_KEY || '');
   // Klucz bywa wklejony razem z etykietą („X-API-Key: …”, „Bearer …”), cudzysłowami albo spacjami/enterami w środku.
-  const apiKey = raw.replace(/^\s*(x-api-key|api[\s_-]*key|klucz(\s+api)?|bearer)\s*[:=]?\s*/i, '')
+  const base0 = raw.replace(/^\s*(x-api-key|api[\s_-]*key|klucz(\s+api)?|bearer)\s*[:=]?\s*/i, '')
     .replace(/["'`\u2018\u2019\u201C\u201D]/g, '')
     .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-') // iPhone potrafi podmienić myślnik na „twardy”
-    .replace(/[\s\u00AD\u200B-\u200D\u2060\uFEFF]/g, '');
-  const r = await fetch(key, { headers: { 'X-API-Key': apiKey, Accept: 'application/json' } });
+    .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '').trim();
+  const clean = (v) => v.replace(/\s+/g, '');
+  // Wariant 2: iPhone przy kopiowaniu zawiniętego tekstu potrafi zamienić myślnik na końcu linii na enter.
+  const variants = [...new Set([clean(base0), clean(base0.replace(/\s*[\r\n]+\s*/g, '-').replace(/-{2,}/g, '-'))])];
+  let apiKey = variants[0], r;
+  for (const v of [...new Set(variants)]) {
+    apiKey = v;
+    r = await fetch(key, { headers: { 'X-API-Key': v, Accept: 'application/json' } });
+    if (r.status !== 401 && r.status !== 403) { globalThis.__plkVariant = variants.indexOf(v); break; }
+  }
+  const breaksAt = []; { let i = 0; for (const c of base0) { if (/[\r\n]/.test(c)) breaksAt.push(i); else if (!/\s/.test(c)) i++; } }
   if (r.status === 404) return remember(key, null, Math.min(ttlSec, 600));
   if (!r.ok) {
     // PLK podaje powód (errorCode + message) – przekazujemy go dalej
@@ -59,7 +68,7 @@ async function plk(env, path, params, ttlSec) {
       // diagnostyka bez ujawniania klucza: ile myślników/podkreśleń i jakie znaki zostały usunięte
       dashes: (apiKey.match(/-/g) || []).length, underscores: (apiKey.match(/_/g) || []).length,
       removed: [...raw].filter((c) => !apiKey.includes(c) || /\s/.test(c)).slice(0, 8).map((c) => 'U+' + c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')),
-      nonAscii: [...apiKey].filter((c) => c.codePointAt(0) > 126).length };
+      nonAscii: [...apiKey].filter((c) => c.codePointAt(0) > 126).length, breaksAt, variantsTried: variants.length };
     throw err;
   }
   const data = await r.json();
