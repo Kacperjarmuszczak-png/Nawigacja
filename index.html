@@ -452,6 +452,35 @@
         <button class="pt-more" id="pt-more" aria-label="Więcej"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/></svg></button>
       </div>
     </div>
+    <!-- Prowadzenie komunikacją: pasek linii u góry, przyjazd na dole, alarm wysiadki -->
+    <div class="ptr" id="ptr">
+      <div class="ptr-top">
+        <div class="ptr-head">
+          <span class="ptr-badge" id="ptr-badge"></span>
+          <div class="ptr-txt"><b id="ptr-t1">—</b><span id="ptr-t2"></span></div>
+          <div class="ptr-num"><b id="ptr-n">—</b><small id="ptr-nu"></small></div>
+        </div>
+        <div class="ptr-strip" id="ptr-strip"></div>
+      </div>
+      <div class="ptr-bar">
+        <div class="ptr-eta"><b id="ptr-eta">—</b><span id="ptr-sub">—</span></div>
+        <button class="ptr-more" id="ptr-more" aria-label="Więcej"><svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/></svg></button>
+        <button class="ptr-end" id="ptr-end">Zakończ</button>
+      </div>
+      <div class="ptr-alarm" id="ptr-alarm" hidden>
+        <div class="ptr-al-card">
+          <span class="ptr-al-ic"><svg viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5zM10 20.5h4"/></svg></span>
+          <small>Następny przystanek</small>
+          <b id="ptr-al-name">—</b>
+          <span id="ptr-al-sub">—</span>
+          <div class="ptr-al-chips" id="ptr-al-chips"></div>
+        </div>
+        <div class="ptr-al-bot">
+          <div class="ptr-al-next" id="ptr-al-next"></div>
+          <button class="ptr-al-ok" id="ptr-al-ok">OK, wysiadam</button>
+        </div>
+      </div>
+    </div>
     <div class="speed-box" id="speed-box" hidden>
       <div class="speed-limit" id="speed-limit" hidden><b id="speed-limit-v">50</b></div>
       <div class="speed-now" id="speed-now"><b id="speed-now-v">0</b><small>km/h</small></div>
@@ -492,6 +521,7 @@
   <script src="js/navstyle.js"></script>
   <script src="js/navdock.js"></script>
   <script src="js/navpetal.js"></script>
+  <script src="js/navtransit.js"></script>
   <script src="js/navweather.js"></script>
   <script src="js/satellite.js"></script>
   <script src="js/home.js"></script>

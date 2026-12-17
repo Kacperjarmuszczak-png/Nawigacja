@@ -234,6 +234,8 @@ async function initMap() {
     addRouteLayers();
     if (typeof addTransitLayers === 'function') addTransitLayers();
     decorateStyle();
+    // niebo przy pochylonej kamerze w kolorze mapy (bez czarnego pasa u góry)
+    try { map.setSky && map.setSky({ 'sky-color': '#2b3140', 'horizon-color': '#363c4a', 'fog-color': '#363c4a', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.85 }); } catch {}
     if (state.route) setRouteOnMap(state.route);
   });
   map.on('error', (e) => console.warn('map:', e && e.error ? e.error.message : e));
@@ -1758,7 +1760,7 @@ function updateLaneMap(route, nav) {
 function placePuck() {
   const map = state.map, nav = $('#nav');
   if (!map || nav.hidden) return;
-  const nb = (nav.classList.contains('ns-petal') ? $('#pt .pt-sheet') : nav.classList.contains('ns-dock') ? $('#fdock .fd-card') : $('.nav-bottom')).getBoundingClientRect();
+  const nb = (nav.classList.contains('ns-transit') ? $('#ptr .ptr-bar') : nav.classList.contains('ns-petal') ? $('#pt .pt-sheet') : nav.classList.contains('ns-dock') ? $('#fdock .fd-card') : $('.nav-bottom')).getBoundingClientRect();
   const H = innerHeight;
   const y = clamp(nb.top - (nav.classList.contains('ns-petal') ? 120 : 64), H * 0.5, H * 0.8);
   nav.style.setProperty('--puck-y', y + 'px');
@@ -2246,7 +2248,7 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '51';
+const APP_VERSION = '52';
 async function checkUpdate() {
   if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
   try {
