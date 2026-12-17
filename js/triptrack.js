@@ -201,6 +201,7 @@ function trkRender() {
     if (!TRK.done) { TRK.done = performance.now(); speak('Jesteś u celu'); if (typeof clearActive === 'function') clearActive(); }
     else if (performance.now() - TRK.done > 90000) stopTracking();
   }
+  trkTop(ph, t);
   if (ph.kind !== 'ride' && !$('#trk-alarm').hidden) trkAlarmClose();
 
   $('#trk-eta').textContent = `Cel ${fmtClock(it.end)}`;
@@ -208,6 +209,44 @@ function trkRender() {
   const live = $('#trk-live');
   live.textContent = TRK.sim ? 'symulacja' : dl == null ? 'wg rozkładu' : dl > 0 ? `opóźnienie ${dl} min` : 'na czas';
   live.className = 'trk-live' + (!TRK.sim && dl != null ? (dl > 0 ? ' late' : ' ok') : '');
+}
+
+/* ---------- Postęp u góry ---------- */
+
+function trkLegNow(ph) {
+  const legs = TRK.it.legs;
+  if (ph.kind === 'done') return legs.length;
+  if (ph.kind === 'final') { const k = legs.length - 1; return legs[k].walk ? k : legs.length; }
+  const b = ph.board.leg;
+  if (ph.kind === 'walk') return b > 0 && legs[b - 1].walk ? b - 1 : b;
+  return b;
+}
+function trkTop(ph, t) {
+  const it = TRK.it, legs = it.legs, box = $('#tt-legs');
+  const key = it.start.getTime() + '|' + legs.length;
+  if (box.dataset.k !== key) {
+    box.dataset.k = key;
+    const short = (l) => { const s = String(l || '•'); return s.length > 5 ? s.split(/\s+/)[0].slice(0, 5) : s; };
+    box.innerHTML = legs.map((l, k) => (l.walk
+      ? `<div class="tt-n walk" data-k="${k}"><span class="tt-ic">${trkI('walk')}</span><small>${Math.max(1, Math.round(l.dur / 60))} min</small></div>`
+      : `<div class="tt-n" data-k="${k}" style="--c:${l.color}"><span class="tt-ic">${trkI(VEH[l.mode]?.i || 'bus')}${escapeHtml(short(l.line))}</span><small>${fmtClock(l.start)}</small></div>`)
+      + `<span class="tt-c"><i></i></span>`).join('')
+      + `<div class="tt-n dst"><span class="tt-ic"></span><small>${fmtClock(it.end)}</small></div>`;
+  }
+  const cur = trkLegNow(ph);
+  box.querySelectorAll('.tt-n').forEach((n, k) => { n.classList.toggle('done', k < cur); n.classList.toggle('now', k === cur && ph.kind !== 'done'); });
+  box.querySelectorAll('.tt-c i').forEach((c, k) => {
+    const l = legs[k], s = l.start.getTime(), e = l.end.getTime();
+    const f = k < cur ? 1 : k > cur ? 0 : clamp((t - s) / Math.max(1, e - s), 0, 1);
+    c.style.width = (f * 100).toFixed(0) + '%';
+  });
+  const tot = clamp((t - it.start.getTime()) / Math.max(1, it.end - it.start), 0, 1);
+  const pct = ph.kind === 'done' ? 100 : Math.round(tot * 100);
+  $('#tt-fill').style.width = pct + '%';
+  $('#tt-pct').textContent = pct + '%';
+  const name = state.trackDest?.name || it.station || legs[legs.length - 1].to.name || 'cel';
+  const left = it.end.getTime() - t;
+  $('#tt-to').innerHTML = `Do <b>${escapeHtml(name)}</b> · ${ph.kind === 'done' ? 'na miejscu' : `cel ${fmtClock(it.end)}${left > 0 ? ' · ' + trkIn(left) : ''}`}`;
 }
 
 function trkAlarm(ph) {
@@ -249,7 +288,7 @@ function startTracking(it, sim) {
   setTransitOnMap(it); TRK.drawn = true;
   setDestMarker(dest);
   if (state.map) { fitTrip(it); setTimeout(() => { if (TRK.on && state.here) setFollow(true); }, 2500); }
-  $('#trk').hidden = false;
+  $('#trk').hidden = false; $('#trk-top').hidden = false;
   document.body.classList.add('tracking');
   if (!sim) {
     store.set('active', { mode: 'transit', dest, from: state.from, t: Date.now(), until: it.end.getTime() + 20 * 60000, trip: packTrip(it) });
@@ -264,7 +303,7 @@ function stopTracking(quiet) {
   if (!TRK.on) return;
   TRK.on = false;
   if (TRK.rt) clearInterval(TRK.rt); TRK.rt = null;
-  $('#trk').hidden = true; trkAlarmClose(); trkMiniHide();
+  $('#trk').hidden = true; $('#trk-top').hidden = true; trkAlarmClose(); trkMiniHide();
   document.body.classList.remove('tracking');
   if (TRK.mini) { try { TRK.mini.remove(); } catch {} TRK.mini = null; }
   if (!quiet) {
@@ -279,6 +318,7 @@ startTransitNav = function (sim) { const it = state.trip; if (it) startTracking(
 $('#trk-x').addEventListener('click', () => stopTracking());
 $('#trk-al-ok').addEventListener('click', trkAlarmClose);
 $('#trk-alarm').addEventListener('click', (e) => { if (e.target === e.currentTarget) trkAlarmClose(); });
+$('#trk-top').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 $('#trk .trk-head').addEventListener('click', () => { if (TRK.on && state.map) fitTrip(TRK.it); });
 
 // nowe wyszukiwanie czyści mapę — po jego zamknięciu rysujemy podróż z powrotem
