@@ -440,7 +440,13 @@ function stopTracking(quiet) {
 }
 
 // „Prowadź” i „Symulacja” w planie połączenia uruchamiają kartę zamiast osobnego ekranu
-startTransitNav = function (sim) { const it = state.trip; if (it) startTracking(it, sim); };
+startTransitNav = function (sim) {
+  const it = state.trip;
+  if (!it) return;
+  // sama trasa pieszo – prowadzą Mapy Petal, Google lub Apple
+  if (!it.legs.some((l) => !l.walk)) { toast('Pieszo prowadzą Mapy Petal, Google lub Apple'); return; }
+  startTracking(it, sim);
+};
 
 // zwijanie karty do kapsułki (zamiast X); zakończenie: przytrzymaj kartę lub kapsułkę
 function trkMin(on) {

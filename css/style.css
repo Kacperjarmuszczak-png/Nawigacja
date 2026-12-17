@@ -1630,10 +1630,14 @@ body.home-mini .live-pop { left: 50%; right: auto; transform: translateX(-50%); 
 
 /* ---------- Przekazanie prowadzenia do aplikacji map ---------- */
 .handoff { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-.ho-cap { font-size: 13px; font-weight: 600; color: rgba(235, 235, 245, 0.6); text-transform: uppercase; letter-spacing: 0.04em; }
+.ho-cap { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .ho-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .ho-btn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 6px 12px; border-radius: 20px; background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12); color: #f2f2f7; min-height: 92px; }
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12); color: var(--text); min-height: 92px; }
+@media (prefers-color-scheme: light) {
+  .ho-btn, .walk-only { background: rgba(255, 255, 255, 0.55); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.08); }
+  .ho-btn:active { background: rgba(255, 255, 255, 0.8); }
+}
 .ho-btn:active { transform: scale(0.96); background: rgba(255, 255, 255, 0.14); }
 .ho-btn:disabled { opacity: 0.4; }
 .ho-btn b { font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -1643,8 +1647,11 @@ body.home-mini .live-pop { left: 50%; right: auto; transform: translateX(-50%); 
 .ho-ic.google { background: #fff; }
 .ho-ic.apple { background: none; }
 .ho-ic.sm { width: 20px; height: 20px; border-radius: 6px; box-shadow: none; }
-.ho-mini { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 13px; color: rgba(235, 235, 245, 0.62); }
-.ho-chip { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px 0 6px; border-radius: 16px; background: rgba(255, 255, 255, 0.1); color: #f2f2f7; font-size: 13px; font-weight: 600; }
+.walk-only { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 20px; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12); }
+.wo-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wo-top svg { width: 22px; height: 22px; }
+.wo-top b { font-size: 18px; }
+.wo-top span { color: var(--muted); font-size: 14px; }
 
 /* ---------- Podróż komunikacją na ekranie głównym ---------- */
 .trk { position: absolute; z-index: 8; left: 10px; right: 10px; bottom: calc(var(--safe-b) + 84px); padding: 14px; border-radius: 24px;

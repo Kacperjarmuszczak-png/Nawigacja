@@ -77,17 +77,6 @@ $('#handoff').addEventListener('click', (e) => {
   sync();
 }
 
-// W planie komunikacji „Prowadź pieszo” do przystanku też otwiera aplikację map
-function walkHandoffHtml(i) {
-  return `<div class="ho-mini" data-leg="${i}"><span>Prowadź pieszo w:</span>${HO_APPS.map((a) => `<button class="ho-chip" data-app="${a.k}">${hoIcon(a, 'sm')}${a.s}</button>`).join('')}</div>`;
-}
-$('#trip-timeline').addEventListener('click', (e) => {
-  const b = e.target.closest('.ho-chip');
-  if (!b || !state.trip) return;
-  const leg = state.trip.legs[+b.closest('.ho-mini').dataset.leg];
-  if (leg) handoff(b.dataset.app, leg.to, 'foot', state.from || null);
-});
-
 // Wbudowane prowadzenie zostaje tylko dla komunikacji
 {
   const base = startNav;

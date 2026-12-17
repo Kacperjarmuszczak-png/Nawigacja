@@ -423,6 +423,8 @@ function chainHtml(it) {
   return parts.join('<span class="chev">›</span>');
 }
 
+const hasRide = (it) => it.legs.some((l) => !l.walk);
+
 function renderTransitList(list, walkOnly) {
   const box = $('#tr-list');
   box.innerHTML = '';
@@ -434,14 +436,28 @@ function renderTransitList(list, walkOnly) {
     $('#tr-later')?.addEventListener('click', () => { state.when = new Date((state.when || new Date()).getTime() + 3 * 3600000); state.arriveBy = false; updatePlanner(); plan(); });
     return;
   }
-  if (walkOnly) box.insertAdjacentHTML('beforeend', `<div class="note">Najszybciej będzie pieszo.</div>`);
+  if (walkOnly || !list.some(hasRide)) {
+    // Bez autobusu/tramwaju/pociągu nie prowadzimy w tej aplikacji – pieszo prowadzą Mapy Petal, Google lub Apple
+    const w = list[0];
+    const dist = w.legs.reduce((a, l) => a + (l.dist || 0), 0);
+    box.innerHTML = `<div class="note">Najszybciej będzie pieszo.</div>
+      <div class="walk-only">
+        <div class="wo-top">${svgIcon('walk')}<b>${Math.round(w.dur / 60)} min pieszo</b><span>${fmtClock(w.start)} – ${fmtClock(w.end)}${dist ? ' · ' + fmtDist(dist).s : ''}</span></div>
+        <div class="ho-cap">Prowadź pieszo w aplikacji</div>
+        <div class="ho-row">${typeof HO_APPS !== 'undefined' ? HO_APPS.map((a) => `<button class="ho-btn" data-app="${a.k}">${hoIcon(a)}<b>${a.n}</b></button>`).join('') : ''}</div>
+      </div>`;
+    box.querySelectorAll('.walk-only .ho-btn').forEach((b) => b.addEventListener('click', () => {
+      if (state.dest) handoff(b.dataset.app, state.dest, 'foot', state.from || null);
+    }));
+    return;
+  }
   // długie dojście pieszo na stację/przystanek – pokaż i zaproponuj prowadzenie
   const w0 = !walkOnly && list[0].legs[0] && list[0].legs[0].walk && list[0].legs[1] ? list[0].legs[0] : null;
   if (w0 && w0.dur >= 15 * 60) {
     const n = document.createElement('div');
     n.className = 'walk-note';
-    n.innerHTML = `${svgIcon('walk')}<div><b>${Math.round(w0.dur / 60)} min pieszo</b> do: ${escapeHtml(w0.to.name)}${w0.dist ? ` · ${fmtDist(w0.dist).s}` : ''}</div><button class="btn secondary small">Prowadź pieszo</button>`;
-    n.querySelector('button').addEventListener('click', () => walkToStop(w0));
+    n.innerHTML = `${svgIcon('walk')}<div><b>${Math.round(w0.dur / 60)} min pieszo</b> do: ${escapeHtml(w0.to.name)}${w0.dist ? ` · ${fmtDist(w0.dist).s}` : ''}</div><button class="btn secondary small">Prowadź</button>`;
+    n.querySelector('button').addEventListener('click', () => { openTrip(list[0]); startTransitNav(false); });
     box.appendChild(n);
   }
   list.forEach((it, i) => {
@@ -537,8 +553,7 @@ function renderTimeline(it) {
     }
     if (l.walk) {
       const m = Math.max(1, Math.round(l.dur / 60));
-      const guide = i === 0 && m >= 5 && it.legs[1] && typeof walkHandoffHtml === 'function' ? walkHandoffHtml(i) : '';
-      row('walk', '', `<span class="tl-walk">${svgIcon('walk')} Idź pieszo · ${m} min${l.dist ? ' · ' + fmtDist(l.dist).s : ''}</span>${guide}`, MODE_COLORS.walk);
+      row('walk', '', `<span class="tl-walk">${svgIcon('walk')} Idź pieszo · ${m} min${l.dist ? ' · ' + fmtDist(l.dist).s : ''}</span>`, MODE_COLORS.walk);
       if (i < it.legs.length - 1 && !it.legs[i + 1].walk) return; // przystanek pokaże kolejny odcinek
       row('place' + (i === it.legs.length - 1 ? ' end' : ''), fmtClock(l.end), `<b>${escapeHtml(l.to.name)}</b>`, MODE_COLORS.walk);
       return;
