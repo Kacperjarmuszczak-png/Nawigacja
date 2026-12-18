@@ -180,6 +180,10 @@ let toastTimer;
 function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
+  // w trakcie podróży komunikat tuż pod paskiem postępu (nie pod Dynamic Island)
+  const top = document.body.classList.contains('tracking') && $('#trk-top');
+  const r = top && !top.hidden ? top.getBoundingClientRect() : null;
+  t.style.top = r && r.height ? Math.round(r.bottom + 8) + 'px' : '';
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);

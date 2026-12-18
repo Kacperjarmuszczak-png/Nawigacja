@@ -190,7 +190,7 @@ function trkRender() {
       etaTxt = `Odjazd ${fmtClock(L.start)}`; liveTxt = trkIn(L.start - t);
       cap(L, `Idź na ${trkBase(L.from.name)}`, trkIn(L.start - t));
     } else if (ph.kind === 'walk') {
-      big(ph.leg, `dojście ${f.v} ${f.u} · ${Math.max(1, Math.round(left / 80))} min`); pre = trkIn(ph.leg.start - t) + ' · ';
+      big(ph.leg, `dojście ${f.v} ${f.u} · ${Math.max(1, Math.round(left / 80))} min`); pre = 'odjazd ' + trkIn(ph.leg.start - t) + ' · ';
       cap(ph.leg, `Odjazd ${fmtClock(ph.leg.start)} · ${f.v} ${f.u}`, trkIn(ph.leg.start - t));
     } else { big(null); cap(null, `Do celu: ${target.name}`, `${f.v} ${f.u}`); }
     // droga do celu dojścia: od bieżącej pozycji wzdłuż trasy
@@ -206,7 +206,7 @@ function trkRender() {
     $('#trk-t2').textContent = `${leg.from.name}${leg.track ? ' · ' + fmtTrack(leg.track) : ''} · odjazd ${fmtClock(leg.start)}`;
     const m = Math.max(0, Math.round((leg.start - t) / 60000));
     $('#trk-n').textContent = m ? String(m) : 'teraz'; $('#trk-nu').textContent = m ? 'min' : '';
-    big(leg, `${leg.track ? fmtTrack(leg.track) + ' · ' : ''}czekaj na przystanku`); pre = (m ? `za ${m} min` : 'odjeżdża teraz') + ' · ';
+    big(leg, `${leg.track ? fmtTrack(leg.track) + ' · ' : ''}czekaj na przystanku`); pre = (m ? `odjazd za ${m} min` : 'odjeżdża teraz') + ' · ';
     cap(leg, `Odjazd ${fmtClock(leg.start)} · ${trkBase(leg.from.name)}`, m ? `${m} min` : 'teraz');
   } else if (ph.kind === 'ride') {
     big(null);
