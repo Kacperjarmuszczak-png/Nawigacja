@@ -49,6 +49,8 @@ const STYLES = {
   light: 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json',
 };
 const DEFAULT_CENTER = { lat: 52.2297, lon: 21.0122 }; // Warszawa
+// ostatnia znana pozycja – mapa startuje od razu tam (bez przelotu z Warszawy)
+const lastPos = store.get('lastPos', null);
 
 const state = {
   here: null,     // {lat, lon, acc, heading, speed}
@@ -219,8 +221,8 @@ async function initMap() {
     map = new maplibregl.Map({
       container: 'map',
       style,
-      center: [DEFAULT_CENTER.lon, DEFAULT_CENTER.lat],
-      zoom: 12,
+      center: lastPos ? [lastPos.lon, lastPos.lat] : [DEFAULT_CENTER.lon, DEFAULT_CENTER.lat],
+      zoom: lastPos ? 15 : 12,
       attributionControl: { compact: true },
       maxPitch: 82,
     });
@@ -512,8 +514,13 @@ function startGeo() {
       if (first) setTimeout(refreshCountry, 1500);
       updateWeather();
       if (first && !$('#sheet-home').hidden) renderHome();
+      if (first || !state.lastPosT || Date.now() - state.lastPosT > 60000) {
+        state.lastPosT = Date.now();
+        store.set('lastPos', { lat: +state.here.lat.toFixed(5), lon: +state.here.lon.toFixed(5) });
+      }
       if (first && state.map && !state.route) {
-        state.map.flyTo({ center: [state.here.lon, state.here.lat], zoom: 15, duration: 1200 });
+        const near = lastPos && haversine(lastPos, state.here) < 2000;
+        state.map[near ? 'easeTo' : 'jumpTo']({ center: [state.here.lon, state.here.lat], zoom: 15, ...(near ? { duration: 400 } : {}) });
         setFollow(true);
       }
       onNavFix();
@@ -750,11 +757,12 @@ function saveFav(key, p) {
   store.set('favs', f);
   toast('Zapisano w ulubionych', 1500);
 }
-const etaCache = new Map();
+const etaCache = new Map(Object.entries(store.get('etaCache', {})).filter(([, v]) => Date.now() - v.t < 30 * 60000).map(([k, v]) => [k, v.txt]));
+const saveEta = () => store.set('etaCache', Object.fromEntries([...etaCache].slice(-20).map(([k, txt]) => [k, { t: Date.now(), txt }])));
 async function favEta(p, el) {
-  if (!state.here) return;
   const key = `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
   if (etaCache.has(key)) { el.textContent = etaCache.get(key); return; }
+  if (!state.here) return;
   try {
     const url = `${ROUTERS.car}${state.here.lon},${state.here.lat};${p.lon},${p.lat}?overview=false`;
     const d = await (await fetch(url)).json();
@@ -762,7 +770,7 @@ async function favEta(p, el) {
     if (sec == null) return;
     const m = Math.max(1, Math.round(sec / 60));
     const txt = m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
-    etaCache.set(key, txt);
+    etaCache.set(key, txt); saveEta();
     el.textContent = txt;
   } catch {}
 }
@@ -2250,24 +2258,25 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-const APP_VERSION = '67';
+// Wersja, z którą aplikacja wystartowała (pliki i tak idą z sieci, więc przy starcie są najnowsze).
+// Nowszą wersję wczytujemy tylko w tle – gdy aplikacja jest schowana i nie trwa podróż – bez migania.
+let APP_VERSION = null;
+const fetchVersion = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((j) => j.v).catch(() => null);
+fetchVersion().then((v) => { APP_VERSION = v; });
 async function checkUpdate() {
-  if (state.nav || location.protocol !== 'https:') return; // nie przerywaj jazdy
-  try {
-    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
-    const v = (await r.json()).v;
-    if (v && v !== APP_VERSION) {
-      // zabezpieczenie przed pętlą przeładowań, gdy przeglądarka poda jeszcze stary plik
-      const key = 'upd-' + v, last = +sessionStorage.getItem(key) || 0;
-      if (Date.now() - last < 10 * 60000) return;
-      sessionStorage.setItem(key, Date.now());
-      try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
-      location.reload();
-    }
-  } catch {}
+  if (location.protocol !== 'https:' || !APP_VERSION) return;
+  if (state.nav || (typeof TRK !== 'undefined' && TRK.on)) return; // nie przerywaj podróży
+  const v = await fetchVersion();
+  if (!v || v === APP_VERSION || !document.hidden) return;
+  const key = 'upd-' + v, last = +sessionStorage.getItem(key) || 0;
+  if (Date.now() - last < 10 * 60000) return; // bez pętli, gdy przeglądarka poda jeszcze stary plik
+  sessionStorage.setItem(key, Date.now());
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+  if (document.hidden) location.reload();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
-setTimeout(checkUpdate, 4000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) checkUpdate(); });
+// koniec trybu „start” – od teraz zwykłe animacje
+setTimeout(() => document.documentElement.classList.remove('boot'), 1500);
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

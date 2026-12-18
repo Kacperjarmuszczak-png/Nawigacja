@@ -439,6 +439,9 @@ html { height: 100vh; height: 100lvh; }
 
 #nav.arrived .m-icon { color: #30d158; }
 
+/* ---------- Start bez animacji (nic się nie wysuwa przy otwarciu) ---------- */
+.boot *:not(.spinner), .boot *::before, .boot *::after { animation: none !important; transition: none !important; }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;

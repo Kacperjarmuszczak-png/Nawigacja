@@ -225,17 +225,23 @@ function drawNearby(rows) {
 setInterval(() => { if (!document.hidden && sheetOpen('#sheet-home')) renderNearby(); }, 5000);
 
 // Ulubione: przy komunikacji pokaż najbliższe połączenie (np. pociąg do domu)
-const favTrCache = new Map(), favTrBusy = new Map();
+const favTrCache = new Map(Object.entries(store.get('favTr', {}))), favTrBusy = new Map();
+const favTrTxt = (c) => {
+  if (c.line) { const m = minsUntil(new Date(c.start)); return `<b>${escapeHtml(c.line)}</b><br>${m <= 0 ? 'teraz' : m < 60 ? 'za ' + m + ' min' : fmtClock(new Date(c.start))}`; }
+  return c.walk ? `${c.walk} min pieszo` : '';
+};
+const favTrOk = (c) => c && Date.now() - c.t < 30 * 60000 && (!c.line || c.start > Date.now() - 60000);
 function favTransit(p, el, fallback) {
-  const here = state.here;
-  if (!here) return;
   const key = `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
   const put = (html) => { el.classList.add('tr'); el.innerHTML = html; };
   const c = favTrCache.get(key);
-  if (c && Date.now() - c.t < 120000) { put(c.txt); return; }
+  if (favTrOk(c)) put(favTrTxt(c)); // od razu ostatnie znane połączenie – bez podmiany „km” → czas
+  const here = state.here;
+  if (!here) return;
+  if (c && favTrOk(c) && Date.now() - c.t < 120000) return;
   if (haversine(here, p) < 400) { el.textContent = 'Jesteś tu'; return; }
   if (!favTrBusy.has(key)) favTrBusy.set(key, fetchFavTransit(p, here, key).finally(() => favTrBusy.delete(key)));
-  favTrBusy.get(key).then((txt) => { if (!el.isConnected) return; if (txt) put(txt); else if (fallback) fallback(p, el); });
+  favTrBusy.get(key).then((txt) => { if (!el.isConnected) return; if (txt) put(txt); else if (fallback && !favTrOk(c)) fallback(p, el); });
 }
 async function fetchFavTransit(p, here, key) {
   try {
@@ -244,13 +250,13 @@ async function fetchFavTransit(p, here, key) {
     let list = (d.itineraries || []).map(parseItinerary).filter((i) => i.legs.length);
     if (isSettlement(p)) list = list.map((it) => snapToStation(it, p, here));
     const it = list.find((x) => leaveTime(x) >= Date.now() - 60000);
-    let txt;
-    if (it && it.firstRide) {
-      const m = minsUntil(it.firstRide.start);
-      txt = `<b>${escapeHtml(it.firstRide.line)}</b><br>${m <= 0 ? 'teraz' : m < 60 ? 'za ' + m + ' min' : fmtClock(it.firstRide.start)}`;
-    } else if (d.direct && d.direct[0]) txt = `${Math.round(d.direct[0].duration / 60)} min pieszo`;
-    if (txt) favTrCache.set(key, { t: Date.now(), txt });
-    return txt;
+    let c = null;
+    if (it && it.firstRide) c = { t: Date.now(), line: it.firstRide.line, start: it.firstRide.start.getTime() };
+    else if (d.direct && d.direct[0]) c = { t: Date.now(), walk: Math.round(d.direct[0].duration / 60) };
+    if (!c) return null;
+    favTrCache.set(key, c);
+    store.set('favTr', Object.fromEntries([...favTrCache].slice(-20)));
+    return favTrTxt(c);
   } catch { return null; }
 }
 {
