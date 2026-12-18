@@ -538,7 +538,7 @@ function trkOverview() {
   m.jumpTo(save);
   m.setPadding(pd);
   m.jumpTo({ center: save.center });
-  if (c2) m.easeTo({ center: [c2.lng, c2.lat], zoom: z, bearing: 0, pitch: 0, duration: 900 });
+  if (c2) m.easeTo({ center: [c2.lng, c2.lat], zoom: z, bearing: 0, pitch: 0, duration: 1200, easing: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2) });
 }
 $('#trk-top').addEventListener('click', trkOverview);
 $('#trk .trk-head').addEventListener('click', trkOverview);
@@ -581,7 +581,9 @@ function trkFollow(fly) {
   if (!pos) return;
   if (typeof cam !== 'undefined') { cam.pLat = cam.tLat = pos[1]; cam.pLon = cam.tLon = pos[0]; }
   TRK.zk = TRK.phKind;
-  map.easeTo({ center: pos, zoom: trkZoom({ kind: TRK.phKind }), pitch: TRK.phKind === 'ride' || (typeof SAT !== 'undefined' && SAT.on) ? 0 : 45, duration: fly ? 900 : 600 });
+  const o = { center: pos, zoom: trkZoom({ kind: TRK.phKind }), pitch: TRK.phKind === 'ride' || (typeof SAT !== 'undefined' && SAT.on) ? 0 : 45, duration: fly ? 1300 : 1000, easing: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2) };
+  if (TRK.sim && typeof TFS !== 'undefined' && TFS.b != null && (typeof cam === 'undefined' || cam.headingUp)) o.bearing = TFS.b;
+  map.easeTo(o);
 }
 function trkPos() {
   const route = TRK.route;

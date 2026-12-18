@@ -1922,4 +1922,34 @@ body.tracking:not(.navigating) .toast { top: calc(var(--safe-t) + 112px); }
 body.planning .tf-menu, body.navigating .tf-menu { display: none; }
 @keyframes tfMenuIn { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
 @keyframes tfMenuUp { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
-body.tracking.tfm-top:not(.navigating) .toast { top: calc(var(--safe-t) + 210px); }
+
+/* Płynność podróży */
+body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
+.tf-simdot { transition: none; }
+.tf-tick { animation: tfTick 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes tfTick { 0% { transform: translateY(-3px); opacity: 0.55; } 100% { transform: none; opacity: 1; } }
+.tf-leg, .tf-lb, .tf-leg small { transition: opacity 0.5s, box-shadow 0.5s, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+.tf-leg.now .tf-lb { transform: scale(1.08); }
+.tf-bar i { transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+.tf-st > div, .tf-st i { transition: background 0.4s, color 0.4s, opacity 0.4s, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
+.tf-st > div.n i { animation: tfStepIn 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes tfStepIn { from { transform: scale(0.6); } }
+.tf-strip b { transition: background 0.4s, transform 0.4s; }
+.tf-strip b.p { transform: scale(1.15); }
+.tf-btns button, .tf-undo, .tf-menu button { transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1), filter 0.18s, background 0.2s; }
+.trk-top.film:not([hidden]) { animation: tfTopIn 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes tfTopIn { from { opacity: 0; transform: translateY(-14px) scale(0.97); } }
+.trk.film:not([hidden]) { animation: tfCardIn 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
+@keyframes tfCardIn { from { opacity: 0; transform: translateY(26px) scale(0.97); } }
+.tf-menu { transform-origin: 50% 0; animation-duration: 0.28s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); }
+.tf-menu.low { transform-origin: 50% 100%; }
+.tf-menu button { animation: tfMenuBtn 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.tf-menu button:nth-child(2) { animation-delay: 0.03s; } .tf-menu button:nth-child(3) { animation-delay: 0.06s; } .tf-menu button:nth-child(4) { animation-delay: 0.09s; }
+@keyframes tfMenuBtn { from { opacity: 0; transform: translateY(6px) scale(0.9); } }
+.tf-menu.out { animation: tfMenuOut 0.18s ease-in forwards; }
+.tf-menu.low.out { animation-name: tfMenuOutLow; }
+@keyframes tfMenuOut { to { opacity: 0; transform: translateY(-8px) scale(0.97); } }
+@keyframes tfMenuOutLow { to { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) {
+  .tf-tick, .trk.film:not([hidden]), .trk-top.film:not([hidden]), .tf-menu, .tf-menu button, .tf-menu.out, .tf-st > div.n i { animation: none !important; }
+}

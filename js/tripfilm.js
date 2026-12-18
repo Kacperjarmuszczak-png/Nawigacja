@@ -195,6 +195,144 @@ function tfTop(ph, d, t) {
     <div class="tf-bar"><i style="width:${pct}%"></i></div>`;
 }
 
+/* ---------- Płynność: aktualizacja w miejscu i przejścia między etapami ---------- */
+
+const TF_RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+const tfEase = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+// etap karty: nagłówek bez liczb – gdy się zmienia, karta przechodzi z animacją
+function tfStage(html) { return html.replace(/<[^>]+>/g, ' ').replace(/[\d:,.%]+/g, '#').replace(/\s+/g, ' ').trim().slice(0, 48); }
+// podmiana treści w miejscu (paski i liczby płyną, nic nie miga)
+function tfMorph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return false;
+  if (a.nodeType === 3) {
+    if (a.nodeValue !== b.nodeValue) {
+      a.nodeValue = b.nodeValue;
+      const big = a.parentElement && a.parentElement.closest('.tf-big, .tf-isr b, .tf-g, .tf-pill');
+      if (big && !TF_RM.matches) { big.classList.remove('tf-tick'); void big.offsetWidth; big.classList.add('tf-tick'); }
+    }
+    return true;
+  }
+  if (a.nodeType !== 1) return true;
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+  for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  if (ac.length !== bc.length) { a.replaceChildren(...bc); return true; }
+  for (let i = 0; i < ac.length; i++) if (!tfMorph(ac[i], bc[i])) a.replaceChild(bc[i], ac[i]);
+  return true;
+}
+function tfMorphInto(el, html) {
+  const n = document.createElement(el.tagName); n.innerHTML = html;
+  const ac = [...el.childNodes], bc = [...n.childNodes];
+  if (!ac.length || ac.length !== bc.length) { el.replaceChildren(...bc); return; }
+  for (let i = 0; i < ac.length; i++) if (!tfMorph(ac[i], bc[i])) el.replaceChild(bc[i], ac[i]);
+}
+// nowy etap: wysokość karty płynnie się dopasowuje, a wiersze wjeżdżają kolejno
+function tfSwap(box, html) {
+  const stage = tfStage(html);
+  if (stage === TF.stage || TF_RM.matches || !box.childNodes.length || box.offsetParent === null) {
+    if (stage !== TF.stage) { TF.stage = stage; box.innerHTML = html; } else tfMorphInto(box, html);
+    return;
+  }
+  TF.stage = stage;
+  const card = $('#trk');
+  const h0 = card.getBoundingClientRect().height;
+  card.getAnimations().forEach((an) => an.id === 'tf-h' && an.cancel());
+  box.innerHTML = html;
+  const h1 = card.getBoundingClientRect().height;
+  if (Math.abs(h1 - h0) > 2) {
+    const an = card.animate([{ height: h0 + 'px' }, { height: h1 + 'px' }], { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    an.id = 'tf-h'; card.style.overflow = 'hidden';
+    an.onfinish = an.oncancel = () => { card.style.overflow = ''; };
+  }
+  [...box.children].forEach((c, i) => c.animate(
+    [{ opacity: 0, transform: 'translateY(12px) scale(0.985)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'blur(0)' }],
+    { duration: 380, delay: 40 + i * 55, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }));
+  try { navigator.vibrate && navigator.vibrate(12); } catch {}
+}
+
+/* ---------- Płynna kamera w symulacji: 60 kl./s, mapa obraca się po trasie ---------- */
+// zwykła kamera aplikacji (GPS) nie przeszkadza symulacji
+if (typeof camFollowing === 'function') {
+  const baseCF = camFollowing;
+  camFollowing = function () { return TRK.on && TRK.sim ? false : baseCF(); };
+}
+{
+  const baseCam = trkCamera;
+  trkCamera = function () {
+    if (!TRK.sim) return baseCam.apply(this, arguments);
+    trkPadding();
+    if (!state.follow) { if (TRK.dragT && performance.now() - TRK.dragT > 15000) { TRK.dragT = 0; trkFollow(true); } return; }
+    if (TRK.zk !== TRK.phKind) trkFollow(true);
+  };
+}
+const TFS = { b: null, last: 0, dot: null };
+function tfSimDot() {
+  if (!TFS.dot) {
+    const el = document.createElement('div'); el.className = 'me-wrap has-heading tf-simdot';
+    el.innerHTML = '<div class="me-cone"></div><div class="me-dot"></div>';
+    TFS.dot = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat([0, 0]).addTo(state.map);
+  }
+  return TFS.dot;
+}
+function tfSimFrame(now) {
+  requestAnimationFrame(tfSimFrame);
+{
+  const baseF = trkFollow;
+  trkFollow = function (fly) {
+    const map = state.map;
+    if (!TRK.sim || !map || !TRK.on) return baseF.apply(this, arguments);
+    setFollow(true); trkPadding();
+    TRK.zk = TRK.phKind;
+    const c = map.getCenter();
+    TFS.anim = { t0: performance.now(), dur: fly ? 1300 : 1000, c0: [c.lng, c.lat], z0: map.getZoom(), p0: map.getPitch(), b0: map.getBearing(),
+      z1: trkZoom({ kind: TRK.phKind }), p1: TRK.phKind === 'ride' || (typeof SAT !== 'undefined' && SAT.on) ? 0 : 45 };
+  };
+}
+  const map = state.map;
+  if (!map || !TRK.on || !TRK.sim || !TRK.route || document.body.classList.contains('planning')) {
+    if (TFS.dot && !(TRK.on && TRK.sim)) { TFS.dot.remove(); TFS.dot = null; document.body.classList.remove('trk-sim'); }
+    TFS.b = null; return;
+  }
+  const route = TRK.route;
+  let d = Math.max(trkTimeD(trkNow()), TRK.floor || 0, 0);
+  d = Math.min(d, route.total);
+  const q = pointAt(route, d), pos = route.fromXY(q.x, q.y);
+  // kierunek trasy z punktów przed i za Tobą (wygładzony)
+  const qa = pointAt(route, Math.max(0, d - 8)), qb = pointAt(route, Math.min(route.total, d + 30));
+  const A = route.fromXY(qa.x, qa.y), B = route.fromXY(qb.x, qb.y);
+  let hd = null;
+  if (Math.abs(B[0] - A[0]) + Math.abs(B[1] - A[1]) > 1e-7) {
+    const y = Math.sin((B[0] - A[0]) * Math.PI / 180) * Math.cos(B[1] * Math.PI / 180);
+    const x = Math.cos(A[1] * Math.PI / 180) * Math.sin(B[1] * Math.PI / 180) - Math.sin(A[1] * Math.PI / 180) * Math.cos(B[1] * Math.PI / 180) * Math.cos((B[0] - A[0]) * Math.PI / 180);
+    hd = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+  const dt = TFS.last ? Math.min(0.1, (now - TFS.last) / 1000) : 0.016; TFS.last = now;
+  if (hd != null) TFS.b = TFS.b == null ? hd : (TFS.b + (((hd - TFS.b + 540) % 360) - 180) * (1 - Math.exp(-dt * 3)) + 360) % 360;
+  const dot = tfSimDot();
+  document.body.classList.add('trk-sim');
+  dot.setLngLat(pos);
+  if (TFS.b != null) dot.setRotation(TFS.b);
+  // przejście zoomu i pochylenia liczone tu, razem z ruchem – bez skoku na końcu
+  if (TFS.anim && state.follow) {
+    const A = TFS.anim, k = Math.min(1, (now - A.t0) / A.dur), e = tfEase(k);
+    const c = [A.c0[0] + (pos[0] - A.c0[0]) * e, A.c0[1] + (pos[1] - A.c0[1]) * e];
+    const o = { center: c, zoom: A.z0 + (A.z1 - A.z0) * e, pitch: A.p0 + (A.p1 - A.p0) * e };
+    if (TFS.b != null && (typeof cam === 'undefined' || cam.headingUp)) o.bearing = A.b0 + (((TFS.b - A.b0 + 540) % 360) - 180) * e;
+    else o.bearing = A.b0 * (1 - e);
+    map.stop(); map.jumpTo(o);
+    if (k >= 1) TFS.anim = null;
+    return;
+  }
+  const busy = map.isEasing?.() || map.isMoving();
+  if (busy) TFS.busy = TFS.busy || now; else TFS.busy = 0;
+  if (!state.follow || (busy && now - TFS.busy < 2500)) return;
+  const up = typeof cam === 'undefined' || cam.headingUp;
+  const o = { center: pos };
+  if (up && TFS.b != null) o.bearing = TFS.b;
+  map.jumpTo(o);
+}
+requestAnimationFrame(tfSimFrame);
+
 /* ---------- Spięcie z kartą podróży ---------- */
 
 function tfRender() {
@@ -206,9 +344,9 @@ function tfRender() {
   const t = trkNow(), d = TRK.d, ph = trkPhase(d, t);
   if (ph.kind === 'done' && !TRK.doneAt) TRK.doneAt = t;
   const html = tfCard(ph, d, t);
-  if (html !== TF.key) { TF.key = html; box.innerHTML = html; }
+  if (html !== TF.key) { TF.key = html; tfSwap(box, html); }
   const th = tfTop(ph, d, t);
-  if (th !== TF.topKey) { TF.topKey = th; tb.innerHTML = th; }
+  if (th !== TF.topKey) { TF.topKey = th; tfMorphInto(tb, th); }
   $('#trk-ask').hidden = true;
 }
 
@@ -267,7 +405,13 @@ function tfMenu(show, from) {
   }
   clearTimeout(TF.menuT);
   if (show === undefined) show = m.hidden || TF.menuFrom !== from;
-  if (!show || !TRK.on) { m.hidden = true; document.body.classList.remove('tfm-top'); return; }
+  if (!show || !TRK.on) {
+    document.body.classList.remove('tfm-top');
+    if (m.hidden || m.classList.contains('out')) return;
+    m.classList.add('out'); TF.menuOut = setTimeout(() => { m.hidden = true; m.classList.remove('out'); }, 180);
+    return;
+  }
+  clearTimeout(TF.menuOut); m.classList.remove('out');
   TF.menuFrom = from;
   const sat = typeof SAT !== 'undefined' && SAT.on;
   m.innerHTML = `
@@ -280,7 +424,19 @@ function tfMenu(show, from) {
   else { const r = $('#trk-top').getBoundingClientRect(); m.style.bottom = 'auto'; m.style.top = Math.round(r.bottom + 8) + 'px'; }
   m.hidden = false;
   document.body.classList.toggle('tfm-top', from !== 'card');
+  tfToastBelow();
   TF.menuT = setTimeout(() => tfMenu(false), 8000);
+}
+// komunikat nie chowa się pod menu
+function tfToastBelow() {
+  const m = $('#tf-menu'), t = $('#toast');
+  if (!m || m.hidden || TF.menuFrom === 'card' || !t) return;
+  const r = m.getBoundingClientRect();
+  if (r.height) t.style.top = Math.round(r.bottom + 8) + 'px';
+}
+{
+  const baseToast = toast;
+  toast = function () { const r = baseToast.apply(this, arguments); try { tfToastBelow(); } catch {} return r; };
 }
 $('#trk-top').removeEventListener('click', trkOverview);
 $('#trk-top').addEventListener('click', (e) => { e.stopPropagation(); tfMenu(undefined, 'top'); });
@@ -299,7 +455,7 @@ setTimeout(function hookMenu() {
 {
   const baseOv = trkOverview;
   let quiet = false;
-  trkOverview = function () { if (quiet) return; return baseOv.apply(this, arguments); };
+  trkOverview = function () { if (quiet) return; TFS.anim = null; return baseOv.apply(this, arguments); };
   const baseStart = startTracking;
   startTracking = function (it, sim) {
     if (!sim) return baseStart.apply(this, arguments);
@@ -324,5 +480,5 @@ trkMiniHide = function () {};
   const base = trkRender;
   trkRender = function () { base(); try { tfRender(); } catch (e) { console.warn(e); } };
   const baseStop = stopTracking;
-  stopTracking = function (...a) { tfMenu(false); TF.key = ''; TF.topKey = ''; TRK.doneAt = 0; return baseStop.apply(this, a); };
+  stopTracking = function (...a) { tfMenu(false); TF.stage = ''; TF.key = ''; TF.topKey = ''; TRK.doneAt = 0; return baseStop.apply(this, a); };
 }
