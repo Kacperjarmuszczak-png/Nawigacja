@@ -263,10 +263,7 @@ function trafficNavTick() {
     if (ahead < 2500) {
       TT.said.add(x.id);
       const [name] = incInfo(x.p);
-      const dl = x.p.delay ? `, strata około ${Math.max(1, Math.round(x.p.delay / 60))} minut` : '';
-      const msg = `Uwaga, ${ahead < 300 ? 'zaraz' : 'za ' + sayDist(Math.round(ahead / 100) * 100)} ${name.toLowerCase()}${dl}`;
       toast(`${incInfo(x.p)[1]} ${name} za ${fmtDist(Math.max(0, ahead)).s}${x.p.delay ? ' · +' + Math.round(x.p.delay / 60) + ' min' : ''}`, 5000);
-      if (settings.voice) speak(msg);
       break;
     }
   }

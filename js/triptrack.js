@@ -400,7 +400,7 @@ function trkAlarm(ph) {
   const chips = [];
   if (walk) chips.push(`Pieszo ${Math.max(1, Math.round(walk.dur / 60))} min`);
   if (nextRide) chips.push(`Przesiadka: ${nextRide.line} o ${fmtClock(nextRide.start)}`);
-  chips.push(settings.voice ? 'Głos + wibracja' : 'Wibracja');
+  chips.push('Komunikat + wibracja');
   $('#trk-al-chips').innerHTML = chips.map((c) => `<span>${escapeHtml(c)}</span>`).join('');
   $('#trk-al-next').innerHTML = nextRide
     ? `${trkI(VEH[nextRide.mode]?.i || 'bus')}<span>Potem ${escapeHtml(nextRide.line)} z ${escapeHtml(nextRide.from.name)}</span><b>${fmtClock(nextRide.start)}</b>`

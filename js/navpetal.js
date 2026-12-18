@@ -209,8 +209,6 @@ function ptDrawJunction(route, s, d) {
 
 /* ---------- Przyciski ---------- */
 
-function ptVoiceIcon() { $('#pt-voice').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff'); $('#pt-voice').classList.toggle('mute', !settings.voice); }
-$('#pt-voice').addEventListener('click', () => { $('#nav-voice').click(); ptVoiceIcon(); });
 $('#pt-over').addEventListener('click', () => $('#nav-overview').click());
 $('#pt-zin').addEventListener('click', () => $('#nav-zoom-in').click());
 $('#pt-zout').addEventListener('click', () => $('#nav-zoom-out').click());
@@ -231,5 +229,5 @@ requestAnimationFrame(ptLoop);
   const base = updateNavUi;
   updateNavUi = function () { base(); try { ptUpdate(); } catch (e) { console.warn(e); } };
   const baseStart = startNav;
-  startNav = function (sim) { PT.lanesKey = ''; baseStart(sim); ptVoiceIcon(); requestAnimationFrame(() => { ptUpdate(); placePuck(); }); };
+  startNav = function (sim) { PT.lanesKey = ''; baseStart(sim); requestAnimationFrame(() => { ptUpdate(); placePuck(); }); };
 }

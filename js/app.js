@@ -33,7 +33,6 @@ function delayLevel(min) { return min == null || min <= 1 ? 'green' : min <= 5 ?
 
 const settings = {
   accent: 'green',
-  voice: store.get('voice', true),
   notif: store.get('notif', false),
   view: store.get('view2', 'map'),
 };
@@ -1344,26 +1343,15 @@ function describe(s) {
   };
 }
 
-/* ---------------- Głos ---------------- */
+/* ---------------- Komunikaty ---------------- */
 
-let plVoice = null;
-function pickVoice() {
-  if (!('speechSynthesis' in window)) return;
-  const vs = speechSynthesis.getVoices();
-  plVoice = vs.find((v) => v.lang === 'pl-PL' && /Zosia|Ewa|Premium|Enhanced/i.test(v.name)) || vs.find((v) => v.lang && v.lang.startsWith('pl')) || null;
-}
-if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => pickVoice()); }
-
+// Aplikacja nie mówi: komunikaty pokazujemy jako napis na ekranie
+let lastMsg = { t: '', at: 0 };
 function speak(text) {
-  if (!settings.voice || !('speechSynthesis' in window)) return;
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'pl-PL';
-    if (plVoice) u.voice = plVoice;
-    u.rate = 1.02;
-    speechSynthesis.speak(u);
-  } catch {}
+  const t = String(text || '').trim();
+  if (!t || (t === lastMsg.t && Date.now() - lastMsg.at < 8000)) return; // bez powtarzania tego samego
+  lastMsg = { t, at: Date.now() };
+  toast(t, 4500);
 }
 
 const VOICE_LEVELS = { car: [600, 180, 35], bike: [250, 70, 15], foot: [120, 40, 10] };
@@ -1419,8 +1407,6 @@ const SIM_MULS = [1, 3, 10];
 function startNav(sim) {
   const route = state.route;
   if (!route) return;
-  // „Odblokuj” syntezę mowy w geście użytkownika (iOS)
-  if (settings.voice && 'speechSynthesis' in window) { try { speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch {} }
 
   let d0 = 0;
   if (!sim && state.here) {
@@ -1466,7 +1452,6 @@ function stopNav() {
   $('#nav').hidden = true;
   $('#fabs').hidden = false;
   $('#planner').hidden = false;
-  try { speechSynthesis.cancel(); } catch {}
   try { wakeLock?.release(); } catch {}
   wakeLock = null;
   setNavTheme(false);
@@ -1485,8 +1470,6 @@ function enterMapNav() {
 }
 
 function updateNavButtons() {
-  $('#nav-voice .ic').innerHTML = uiIcon(settings.voice ? 'voiceOn' : 'voiceOff');
-  $('#nav-voice small').textContent = settings.voice ? 'Głos' : 'Wyciszony';
   const v = NAV_VIEWS[state.nav?.view] || NAV_VIEWS['2d'];
   $('#nav-view .ic').textContent = v.ic;
   $('#nav-view small').textContent = v.n;
@@ -1496,12 +1479,6 @@ function updateNavButtons() {
 $('#btn-go').addEventListener('click', () => startNav(false));
 $('#btn-sim').addEventListener('click', () => startNav(true));
 $('#nav-end').addEventListener('click', () => stopNav());
-$('#nav-voice').addEventListener('click', () => {
-  settings.voice = !settings.voice; store.set('voice', settings.voice);
-  if (!settings.voice) try { speechSynthesis.cancel(); } catch {}
-  updateNavButtons();
-  toast(settings.voice ? 'Głos włączony' : 'Głos wyciszony', 1400);
-});
 $('#nav-view').addEventListener('click', () => {
   const n = state.nav; if (!n) return;
   const keys = Object.keys(NAV_VIEWS);
@@ -2232,12 +2209,10 @@ let sheetBeforeSettings = '#sheet-search';
 $('#btn-settings').addEventListener('click', () => {
   if (!$('#sheet-settings').hidden) { showSheet(sheetBeforeSettings); return; }
   sheetBeforeSettings = visibleSheet() === '#sheet-settings' ? null : visibleSheet();
-  $('#set-voice').checked = settings.voice;
   $('#set-notif').checked = settings.notif;
   showSheet('#sheet-settings');
 });
 $('#settings-close').addEventListener('click', () => showSheet(sheetBeforeSettings));
-$('#set-voice').addEventListener('change', (e) => { settings.voice = e.target.checked; store.set('voice', settings.voice); });
 
 $('#btn-locate').addEventListener('click', () => {
   startGeo();
