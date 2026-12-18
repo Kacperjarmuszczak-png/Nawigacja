@@ -266,6 +266,13 @@ if (typeof camFollowing === 'function') {
   };
 }
 const TFS = { b: null, last: 0, dot: null };
+// punkt celu: pinezka celu podróży, inaczej koniec ostatniego odcinka
+function tfDest() {
+  const d = state.trackDest, L = TRK.it && TRK.it.legs[TRK.it.legs.length - 1];
+  if (d && d.lat != null) return [d.lon, d.lat];
+  if (L && L.to && L.to.lat != null) return [L.to.lon, L.to.lat];
+  return null;
+}
 function tfSimDot() {
   if (!TFS.dot) {
     const el = document.createElement('div'); el.className = 'me-wrap has-heading tf-simdot';
@@ -296,7 +303,14 @@ function tfSimFrame(now) {
   const route = TRK.route;
   let d = Math.max(trkTimeD(trkNow()), TRK.floor || 0, 0);
   d = Math.min(d, route.total);
-  const q = pointAt(route, d), pos = route.fromXY(q.x, q.y);
+  const q = pointAt(route, d);
+  let pos = route.fromXY(q.x, q.y);
+  // „Jesteś u celu” = kropka na celu (płynnie dojeżdża do pinezki)
+  const dst = tfDest();
+  if (TRK.phKind === 'done' && dst) {
+    TFS.endK = Math.min(1, (TFS.endK || 0) + 0.04);
+    pos = [pos[0] + (dst[0] - pos[0]) * tfEase(TFS.endK), pos[1] + (dst[1] - pos[1]) * tfEase(TFS.endK)];
+  } else TFS.endK = 0;
   // kierunek trasy z punktów przed i za Tobą (wygładzony)
   const qa = pointAt(route, Math.max(0, d - 8)), qb = pointAt(route, Math.min(route.total, d + 30));
   const A = route.fromXY(qa.x, qa.y), B = route.fromXY(qb.x, qb.y);
@@ -343,6 +357,7 @@ function tfRender() {
   let tb = $('#tf-top'); if (!tb) { tb = document.createElement('div'); tb.id = 'tf-top'; top.appendChild(tb); }
   const t = trkNow(), d = TRK.d, ph = trkPhase(d, t);
   if (ph.kind === 'done' && !TRK.doneAt) TRK.doneAt = t;
+  tfPhaseNotifs(ph);
   const html = tfCard(ph, d, t);
   if (html !== TF.key) { TF.key = html; tfSwap(box, html); }
   const th = tfTop(ph, d, t);
@@ -472,6 +487,39 @@ setTimeout(function hookMenu() {
   };
 }
 
+/* ---------- Powiadomienia: zawsze zgodne z tym, co widać na karcie ---------- */
+async function tfCloseNotifs(tags) {
+  try {
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+    if (!reg || !reg.getNotifications) return;
+    for (const t of tags) (await reg.getNotifications({ tag: t })).forEach((n) => n.close());
+  } catch {}
+}
+if (typeof notify === 'function') {
+  const baseNotify = notify;
+  notify = function (title, body, tag) {
+    // symulacja nie wysyła powiadomień systemowych (przyspieszony czas = spóźnione, sprzeczne komunikaty)
+    if (TRK.on && TRK.sim) return Promise.resolve();
+    if (TRK.on) {
+      const ph = trkPhase(TRK.d, trkNow());
+      // „Wysiadaj na następnym” tylko gdy naprawdę jeszcze jedziesz
+      if (/^Wysiadaj/.test(title) && ph.kind !== 'ride') return Promise.resolve();
+      if (/^Przesiadka/.test(title) && ph.kind !== 'walk' && ph.kind !== 'wait') return Promise.resolve();
+    }
+    return baseNotify.apply(this, arguments);
+  };
+}
+// po zmianie etapu stare powiadomienie znika; u celu zostaje tylko „Jesteś u celu”
+TF.lastKind = '';
+function tfPhaseNotifs(ph) {
+  if (ph.kind === TF.lastKind) return;
+  const prev = TF.lastKind; TF.lastKind = ph.kind;
+  if (!prev || TRK.sim) return;
+  if (prev === 'ride' || ph.kind === 'done') tfCloseNotifs(['trip']).then(() => {
+    if (ph.kind === 'done' && typeof notify === 'function') notify('Jesteś u celu', state.trackDest?.name || '');
+  });
+}
+
 // mała mapka nie jest już potrzebna – mapa główna prowadzi
 trkMini = function () {};
 trkMiniHide = function () {};
@@ -480,5 +528,5 @@ trkMiniHide = function () {};
   const base = trkRender;
   trkRender = function () { base(); try { tfRender(); } catch (e) { console.warn(e); } };
   const baseStop = stopTracking;
-  stopTracking = function (...a) { tfMenu(false); TF.stage = ''; TF.key = ''; TF.topKey = ''; TRK.doneAt = 0; return baseStop.apply(this, a); };
+  stopTracking = function (...a) { tfMenu(false); TF.lastKind = ''; TF.stage = ''; TF.key = ''; TF.topKey = ''; TRK.doneAt = 0; return baseStop.apply(this, a); };
 }

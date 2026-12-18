@@ -103,7 +103,13 @@ function trkPhase(d, t) {
     }
     if (!out) return { kind: 'ride', board: b, alight: a, leg, exit: d >= a.at - 40 };
   }
-  const gpsDone = d >= TRK.route.total - 25;
+  // u celu: przy pinezce celu (z GPS liczy się odległość od niej, nie tylko koniec linii trasy)
+  let gpsDone = d >= TRK.route.total - 25;
+  const dst = state.trackDest, h = state.here;
+  if (gps && dst && dst.lat != null && h) {
+    const m = haversine({ lat: h.lat, lon: h.lon }, { lat: dst.lat, lon: dst.lon });
+    gpsDone = m < 30 || (gpsDone && m < 60);
+  }
   return { kind: gpsDone || (!gps && t > TRK.it.end.getTime() + 120000) ? 'done' : 'final' };
 }
 
