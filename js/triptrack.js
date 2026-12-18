@@ -614,8 +614,9 @@ trkLoop();
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
-    // powrót do aplikacji po dłuższej przerwie (wyjście, zablokowany telefon) w trakcie podróży
+    // powrót do aplikacji w trakcie podróży: bez pytania – podróż trwa, mapa wraca do Ciebie
     if (!TRK.on || TRK.sim || !hiddenAt || Date.now() - hiddenAt < 60000) return;
+    if (!state.trkAskOnReturn) { trkFollow(true); return; }
     const it = TRK.it;
     $('#resume-title').textContent = `Kontynuować trasę do: ${state.trackDest?.name || it.station || 'celu'}?`;
     const ph = trkPhase(trkPosition(), trkNow());

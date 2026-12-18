@@ -40,7 +40,11 @@ function checkResume() {
   const a = store.get('active', null);
   if (!a || !a.dest || Date.now() > a.until) { clearActive(); return; }
   const it = a.trip ? unpackTrip(a.trip) : null;
-  $('#resume-title').textContent = `Kontynuować trasę do: ${it?.station || a.dest.name}?`;
+  // trwająca podróż komunikacją wraca od razu – bez pytania i bez wysuwanego panelu
+  if (it) { resumeActive(a, it); return; }
+  // autem/rowerem/pieszo prowadzą inne mapy – nie ma czego wznawiać w tej aplikacji
+  if (a.mode !== 'transit') { clearActive(); return; }
+  $('#resume-title').textContent = `Kontynuować trasę do: ${a.dest.name}?`;
   const how = { car: 'Samochodem', bike: 'Rowerem', foot: 'Pieszo' }[a.mode];
   $('#resume-sub').textContent = it
     ? `${it.firstRide ? it.firstRide.line + ' · ' : ''}przyjazd ${fmtClock(it.end)}`
@@ -227,6 +231,7 @@ setInterval(() => { if (!document.hidden && sheetOpen('#sheet-home')) renderNear
 // Ulubione: przy komunikacji pokaż najbliższe połączenie (np. pociąg do domu)
 const favTrCache = new Map(Object.entries(store.get('favTr', {}))), favTrBusy = new Map();
 const favTrTxt = (c) => {
+  if (c.none) return '';
   if (c.line) { const m = minsUntil(new Date(c.start)); return `<b>${escapeHtml(c.line)}</b><br>${m <= 0 ? 'teraz' : m < 60 ? 'za ' + m + ' min' : fmtClock(new Date(c.start))}`; }
   return c.walk ? `${c.walk} min pieszo` : '';
 };
@@ -235,13 +240,15 @@ function favTransit(p, el, fallback) {
   const key = `${p.lat.toFixed(4)},${p.lon.toFixed(4)}`;
   const put = (html) => { el.classList.add('tr'); el.innerHTML = html; };
   const c = favTrCache.get(key);
-  if (favTrOk(c)) put(favTrTxt(c)); // od razu ostatnie znane połączenie – bez podmiany „km” → czas
+  if (state.here && haversine(state.here, p) < 400) { el.textContent = 'Jesteś tu'; return; }
+  // od razu ostatnie znane połączenie albo czas autem – bez podmiany „km” → czas
+  if (favTrOk(c) && !c.none) put(favTrTxt(c));
+  else if (etaCache.has(key)) el.textContent = '🚗 ' + etaCache.get(key);
   const here = state.here;
   if (!here) return;
-  if (c && favTrOk(c) && Date.now() - c.t < 120000) return;
-  if (haversine(here, p) < 400) { el.textContent = 'Jesteś tu'; return; }
+  if (favTrOk(c) && Date.now() - c.t < 120000) { if (c.none && !etaCache.has(key) && fallback) fallback(p, el); return; }
   if (!favTrBusy.has(key)) favTrBusy.set(key, fetchFavTransit(p, here, key).finally(() => favTrBusy.delete(key)));
-  favTrBusy.get(key).then((txt) => { if (!el.isConnected) return; if (txt) put(txt); else if (fallback && !favTrOk(c)) fallback(p, el); });
+  favTrBusy.get(key).then((txt) => { if (!el.isConnected) return; if (txt) put(txt); else if (fallback) fallback(p, el); });
 }
 async function fetchFavTransit(p, here, key) {
   try {
@@ -253,9 +260,9 @@ async function fetchFavTransit(p, here, key) {
     let c = null;
     if (it && it.firstRide) c = { t: Date.now(), line: it.firstRide.line, start: it.firstRide.start.getTime() };
     else if (d.direct && d.direct[0]) c = { t: Date.now(), walk: Math.round(d.direct[0].duration / 60) };
-    if (!c) return null;
-    favTrCache.set(key, c);
+    favTrCache.set(key, c || { t: Date.now(), none: true });
     store.set('favTr', Object.fromEntries([...favTrCache].slice(-20)));
+    if (!c) return null;
     return favTrTxt(c);
   } catch { return null; }
 }
