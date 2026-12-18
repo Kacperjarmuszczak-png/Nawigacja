@@ -466,6 +466,7 @@ startTransitNav = function (sim) {
 
 // zwijanie karty do kapsułki (zamiast X); zakończenie: przytrzymaj kartę lub kapsułkę
 function trkMin(on) {
+  if (TRK.min !== on) ghostOut(on ? $('#trk') : $('#trk-cap'));
   TRK.min = on;
   $('#trk').classList.toggle('min', on);
   $('#trk-cap').hidden = !on || !TRK.on;

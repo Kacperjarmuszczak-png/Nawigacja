@@ -442,6 +442,22 @@ html { height: 100vh; height: 100lvh; }
 /* ---------- Start bez animacji (nic się nie wysuwa przy otwarciu) ---------- */
 .boot *:not(.spinner), .boot *::before, .boot *::after { animation: none !important; transition: none !important; }
 
+/* ---------- Animacje: chowanie, pokazywanie, wciśnięcie ---------- */
+.ghost { z-index: 9 !important; pointer-events: none !important; animation: ghost-out 0.28s cubic-bezier(0.4, 0, 1, 1) forwards !important; }
+@keyframes ghost-out { to { opacity: 0; transform: translateY(28px) scale(0.98); } }
+/* pasek przycisków po zmianie układu: bez przelotu, tylko łagodne pojawienie się */
+.fab-stack.swap { transition: none !important; animation: fab-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes fab-in { from { opacity: 0; translate: 0 16px; } }
+/* karta podróży i jej kapsułka wjeżdżają przy pokazaniu */
+.trk { animation: card-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.trk-cap { animation: cap-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15); }
+@keyframes card-in { from { opacity: 0; translate: 0 24px; } }
+@keyframes cap-in { from { opacity: 0; scale: 0.9; } }
+/* wciśnięcie: lekkie zmniejszenie (właściwość scale nie psuje pozycjonowania przez transform) */
+button, .fav, .chip, .tr-card, .ti-chip, .board-row, .ri, .wagon { transition: scale 0.16s ease-out, background-color 0.2s, opacity 0.2s; }
+button:active:not(:disabled), .fav:active, .tr-card:active, .ti-chip:active, .wagon:active { scale: 0.96; }
+.sheet button.btn:active:not(:disabled), .br-main:active { scale: 0.98; }
+
 /* ---------- Toast ---------- */
 .toast {
   position: fixed;

@@ -179,6 +179,9 @@ const uiIcon = (k) => `<svg viewBox="0 0 24 24">${UI_ICONS[k]}</svg>`;
 /* ---------------- Toast ---------------- */
 
 let toastTimer;
+// :active na iPhonie działa dopiero z nasłuchem dotyku (animacja wciśnięcia)
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
@@ -711,8 +714,24 @@ $('#search-cancel').addEventListener('click', closePicker);
 /* ---------------- Arkusze ---------------- */
 
 const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip', '#sheet-stops', '#sheet-board', '#sheet-shops'];
+// Płynne chowanie: kopia znikającego elementu zjeżdża w dół i gaśnie (oryginał chowa się od razu,
+// więc logika aplikacji widzi stan natychmiast)
+function ghostOut(el, cls = 'ghost-out') {
+  if (!el || document.documentElement.classList.contains('boot')) return;
+  const r = el.getBoundingClientRect();
+  if (!r.height || getComputedStyle(el).display === 'none') return;
+  const g = el.cloneNode(true);
+  g.removeAttribute('id'); g.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+  g.hidden = false; g.classList.remove('min');
+  g.classList.add('ghost', cls);
+  Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto', margin: '0', transform: 'none', translate: 'none' });
+  document.body.appendChild(g);
+  setTimeout(() => g.remove(), 320);
+}
+
 function showSheet(id) {
   if (!id && !state.nav) id = '#sheet-home';
+  SHEETS.forEach((s) => { if (s !== id && !$(s).hidden) ghostOut($(s)); });
   SHEETS.forEach((s) => { $(s).hidden = s !== id; });
   document.body.classList.toggle('has-sheet', !!id && id !== '#sheet-search');
   if (id === '#sheet-home') renderHome();

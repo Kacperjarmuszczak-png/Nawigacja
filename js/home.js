@@ -71,6 +71,13 @@ function homeMiniActive() {
 
 function homeRefresh() {
   const on = homeMiniActive();
+  const was = document.body.classList.contains('home-mini');
+  if (on !== was) {
+    // pełny panel zjeżdża płynnie, a pasek przycisków pojawia się od razu na swoim miejscu (bez przelotu przez ekran)
+    if (on) ghostOut($('#sheet-home'));
+    const fab = $('.fab-stack');
+    if (fab) { fab.classList.remove('swap'); void fab.offsetWidth; fab.classList.add('swap'); setTimeout(() => fab.classList.remove('swap'), 400); }
+  }
   document.body.classList.toggle('home-mini', on);
   $('#top-island').hidden = !on;
   if (on) renderIsland();
