@@ -1768,7 +1768,7 @@ function updateLaneMap(route, nav) {
 function placePuck() {
   const map = state.map, nav = $('#nav');
   if (!map || nav.hidden) return;
-  const nb = (nav.classList.contains('ns-transit') ? $('#ptr .ptr-bar') : nav.classList.contains('ns-petal') ? $('#pt .pt-sheet') : nav.classList.contains('ns-dock') ? $('#fdock .fd-card') : $('.nav-bottom')).getBoundingClientRect();
+  const nb = (nav.classList.contains('ns-transit') ? $('#ptr .ptr-bar') : nav.classList.contains('ns-petal') ? $('#pt .pt-sheet') : $('.nav-bottom')).getBoundingClientRect();
   const H = innerHeight;
   const y = clamp(nb.top - (nav.classList.contains('ns-petal') ? 120 : 64), H * 0.5, H * 0.8);
   nav.style.setProperty('--puck-y', y + 'px');
