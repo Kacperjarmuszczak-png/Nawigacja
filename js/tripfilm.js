@@ -178,6 +178,18 @@ function tfCard(ph, d, t) {
 
 /* ---------- Górna wyspa ---------- */
 
+function tfProgress(d) {
+  const A = TRK.anchors, it = TRK.it;
+  const t0 = it.start.getTime(), T = Math.max(1, it.end.getTime() - t0);
+  if (!A || !A.length) return clamp(d / Math.max(1, TRK.route.total), 0, 1);
+  // czas z rozkładu, w którym jest się w tym miejscu trasy
+  let tt = A[A.length - 1][0];
+  for (let k = 1; k < A.length; k++) {
+    const [ta, da] = A[k - 1], [tb, db] = A[k];
+    if (d <= db) { tt = db > da ? ta + (tb - ta) * clamp((d - da) / (db - da), 0, 1) : ta; break; }
+  }
+  return clamp((tt - t0) / T, 0, 1);
+}
 function tfTop(ph, d, t) {
   const it = TRK.it, legs = it.legs;
   const cur = trkLegNow(ph);
@@ -187,7 +199,8 @@ function tfTop(ph, d, t) {
     const top = l.walk ? `<span class="tf-lb">${tfIc('walk', '#f2f2f7', 13)}</span>` : `<span class="tf-lb" style="background:${l.color}">${tfVeh(l.mode, '#fff', 12)}${tfE(short(l.line))}</span>`;
     return `<div class="tf-leg${st}">${top}<small>${l.walk ? Math.max(1, Math.round(l.dur / 60)) + ' min' : fmtClock(l.start)}</small></div><span class="tf-ln"></span>`;
   }).join('');
-  const pct = ph.kind === 'done' ? 100 : Math.round(clamp(d / Math.max(1, TRK.route.total), 0, 1) * 100);
+  // postęp w czasie podróży (nie w kilometrach): ostatni tramwaj po długim pociągu to nie „100%”
+  const pct = ph.kind === 'done' ? 100 : Math.min(99, Math.floor(tfProgress(d) * 100));
   const name = state.trackDest?.name || it.station || legs[legs.length - 1].to.name || 'cel';
   const left = it.end.getTime() - t;
   return `<div class="tf-legs">${items}<div class="tf-leg">${tfIc('flag', '#30d158', 18)}<small>${fmtClock(it.end)}</small></div></div>

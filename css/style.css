@@ -1693,7 +1693,9 @@ body.tracking .trk-ask { display: none !important; }
 .tf-leg small { font-size: 10px; color: #a9a9b3; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tf-leg.done { opacity: 0.6; }
 .tf-lb { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; border-radius: 7px; font-weight: 800; font-size: 11px; color: #fff; background: rgba(255, 255, 255, 0.14); white-space: nowrap; }
-.tf-leg.now .tf-lb { box-shadow: 0 0 0 2px #fff; }
+.tf-lb { position: relative; }
+.tf-lb::after { content: ""; position: absolute; inset: -3px; border-radius: 9px; border: 2px solid #fff; opacity: 0; transition: opacity 0.4s; pointer-events: none; }
+.tf-leg.now .tf-lb::after { opacity: 1; }
 .tf-ln { flex: 1; min-width: 4px; height: 2px; margin-bottom: 14px; background: rgba(255, 255, 255, 0.18); }
 .tf-isr { display: flex; gap: 8px; font-size: 12px; color: #a9a9b3; min-width: 0; }
 .tf-isr span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1782,8 +1784,7 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .tf-simdot { transition: none; }
 .tf-tick { animation: tfTick 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes tfTick { 0% { transform: translateY(-3px); opacity: 0.55; } 100% { transform: none; opacity: 1; } }
-.tf-leg, .tf-lb, .tf-leg small { transition: opacity 0.5s, box-shadow 0.5s, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
-.tf-leg.now .tf-lb { transform: scale(1.08); }
+.tf-leg { transition: opacity 0.5s; }
 .tf-bar i { transition: width 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
 .tf-st > div, .tf-st i { transition: background 0.4s, color 0.4s, opacity 0.4s, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
 .tf-st > div.n i { animation: tfStepIn 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
