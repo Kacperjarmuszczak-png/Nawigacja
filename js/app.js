@@ -510,7 +510,7 @@ function startGeo() {
       const first = !state.here;
       state.here = {
         lat: p.coords.latitude, lon: p.coords.longitude,
-        acc: p.coords.accuracy, heading: p.coords.heading, speed: p.coords.speed,
+        acc: p.coords.accuracy, heading: p.coords.heading, speed: p.coords.speed, t: Date.now(),
       };
       onFixHeading(p);
       updateMeMarker();

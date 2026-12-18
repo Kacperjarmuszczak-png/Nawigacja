@@ -10,7 +10,7 @@
    Pozycja: GPS przyciągnięty do trasy, a bez GPS — wg rozkładu.
    ========================================================= */
 
-const TRK = { on: false, it: null, route: null, sim: false, t0: 0, s0: 0, d: 0, idx: 0, key: '', alarmed: new Set(), xfer: new Set(), mini: null, miniKey: '', drawn: false, last: 0, done: 0, rt: null };
+const TRK = { on: false, it: null, route: null, sim: false, t0: 0, s0: 0, d: 0, idx: 0, key: '', alarmed: new Set(), xfer: new Set(), mini: null, miniKey: '', drawn: false, last: 0, done: 0, rt: null, boarded: new Set(), alighted: new Set(), undo: new Set(), noAuto: new Set(), boardT: {}, boardAuto: {}, exitT: {} };
 const TRK_SIM = 40; // symulacja: 40× szybciej niż w rzeczywistości
 
 const trkNow = () => (TRK.sim ? TRK.s0 + (performance.now() - TRK.t0) * TRK_SIM : Date.now());
@@ -59,7 +59,9 @@ function trkPosition() {
   const route = TRK.route, t = trkNow();
   let d = trkTimeD(t);
   const h = state.here;
-  if (!TRK.sim && h && (h.acc || 0) < 150) {
+  if (trkGps()) {
+    // z GPS liczy się tylko to, gdzie naprawdę jesteś – zegar z rozkładu niczego nie przesuwa
+    d = TRK.d;
     const [x, y] = route.toXY(h.lon, h.lat);
     const nr = nearest(route, x, y, Math.max(0, TRK.idx - 300), Math.min(route.xy.length - 1, TRK.idx + 6000));
     if (nr.off < 150) { d = nr.d; TRK.idx = nr.i; }
@@ -71,17 +73,38 @@ function trkPosition() {
   return TRK.d;
 }
 
+// GPS świeży i dokładny – wtedy prowadzenie kończy się tylko tym, co naprawdę zrobisz
+function trkGps() {
+  const h = state.here;
+  return !TRK.sim && !!h && (h.acc || 0) < 150 && (!h.t || Date.now() - h.t < 45000);
+}
+// Do samego końca: pociąg – aż wejdziesz, tramwaj i metro – aż wyjdziesz, koniec – tylko u celu
 function trkPhase(d, t) {
-  const st = TRK.route.steps;
+  const st = TRK.route.steps, gps = trkGps();
   for (let k = 0; k < st.length; k++) {
     const b = st[k];
     if (b.type !== 'board') continue;
     const a = st[k + 1], leg = TRK.it.legs[b.leg];
-    const boarded = d > b.at + 40 || (t > leg.start.getTime() + 30000 && d >= b.at - 80);
-    if (!boarded) return { kind: d >= b.at - 30 ? 'wait' : 'walk', board: b, leg };
-    if (d < a.at - 25 && t < leg.end.getTime() + 90000) return { kind: 'ride', board: b, alight: a, leg };
+    let boarded = TRK.boarded.has(b.leg);
+    if (!boarded && !TRK.undo.has(b.leg)) {
+      if (gps) {
+        // wykrycie wejścia: jedziesz wzdłuż trasy pojazdu albo ruszyłeś z prędkością pojazdu przy przystanku po odjeździe
+        const sp = state.here.speed;
+        boarded = d > b.at + 150 || (d >= b.at - 60 && t > leg.start.getTime() && sp != null && sp > 4);
+      } else boarded = d > b.at + 40 || (t > leg.start.getTime() + 30000 && d >= b.at - 80);
+      if (boarded) { TRK.boarded.add(b.leg); TRK.boardT[b.leg] = trkNow(); TRK.boardAuto[b.leg] = true; }
+    }
+    if (!boarded) return { kind: d >= b.at - (gps ? 40 : 30) ? 'wait' : 'walk', board: b, leg };
+    let out = TRK.alighted.has(b.leg);
+    if (!out) {
+      if (gps) out = d > a.at + 60; // idziesz już dalej pieszo
+      else out = d >= a.at - 25 || t >= leg.end.getTime() + 90000;
+      if (out) TRK.alighted.add(b.leg);
+    }
+    if (!out) return { kind: 'ride', board: b, alight: a, leg, exit: d >= a.at - 40 };
   }
-  return { kind: d >= TRK.route.total - 30 || t > TRK.it.end.getTime() + 120000 ? 'done' : 'final' };
+  const gpsDone = d >= TRK.route.total - 25;
+  return { kind: gpsDone || (!gps && t > TRK.it.end.getTime() + 120000) ? 'done' : 'final' };
 }
 
 /* ---------- Mała mapka dojścia ---------- */
@@ -258,7 +281,7 @@ function trkRender() {
     $('#trk-n').textContent = ''; $('#trk-nu').textContent = '';
     cap(null, 'Jesteś u celu', '');
     if (!TRK.done) { TRK.done = performance.now(); speak('Jesteś u celu'); if (typeof clearActive === 'function') clearActive(); }
-    else if (performance.now() - TRK.done > 90000) stopTracking();
+    else if (performance.now() - TRK.done > 60000) stopTracking();
   }
   trkTop(ph, t);
   trkAsk(ph);
@@ -321,6 +344,7 @@ function trkAnswer(yes) {
     if (yes) {
       // wsiadłem: od razu jazda i cała trasa na mapie
       TRK.floor = Math.max(TRK.floor || 0, ph.board.at + 45);
+      TRK.boarded.add(ph.board.leg); TRK.undo.delete(ph.board.leg); TRK.boardT[ph.board.leg] = trkNow(); TRK.boardAuto[ph.board.leg] = false;
       if (TRK.sim && trkNow() < ph.leg.start.getTime()) { TRK.s0 = ph.leg.start.getTime() + 31000; TRK.t0 = performance.now(); }
       trkOverview();
       speak(`Jedziesz: ${ph.leg.line} w kierunku ${trkBase(ph.leg.headsign || ph.leg.to.name)}.`);
@@ -340,10 +364,12 @@ function trkAnswer(yes) {
     if (yes) {
       // wysiadłem: pokaż drogę dalej (przesiadka albo cel)
       TRK.floor = Math.max(TRK.floor || 0, ph.alight.at + 1);
+      TRK.alighted.add(ph.board.leg);
       TRK.alarmed.add(ph.board.leg); trkAlarmClose();
       if (TRK.min) trkMin(false);
     } else {
       trkAlarmClose();
+      TRK.noAuto.add(ph.board.leg);
       toast('OK, jedziesz dalej');
     }
   }
@@ -422,7 +448,7 @@ function startTracking(it, sim) {
   TRK.s0 = Math.min(Date.now(), it.start.getTime() - 60000);
   if (sim) TRK.s0 = it.start.getTime() - 30000;
   TRK.t0 = performance.now();
-  TRK.d = 0; TRK.idx = 0; TRK.key = ''; TRK.done = 0; TRK.alarmed = new Set(); TRK.xfer = new Set(); TRK.floor = 0; TRK.ask = null; TRK.on = true; TRK.drawn = false;
+  TRK.d = 0; TRK.idx = 0; TRK.key = ''; TRK.done = 0; TRK.boarded = new Set(); TRK.alighted = new Set(); TRK.undo = new Set(); TRK.noAuto = new Set(); TRK.boardT = {}; TRK.boardAuto = {}; TRK.exitT = {}; TRK.t0real = Date.now(); TRK.alarmed = new Set(); TRK.xfer = new Set(); TRK.floor = 0; TRK.ask = null; TRK.on = true; TRK.drawn = false;
   // zostajemy na ekranie głównym: plan zamknięty, trasa narysowana na mapie
   const dest = state.dest;
   closeTrip();
@@ -555,7 +581,7 @@ function trkFollow(fly) {
   if (!pos) return;
   if (typeof cam !== 'undefined') { cam.pLat = cam.tLat = pos[1]; cam.pLon = cam.tLon = pos[0]; }
   TRK.zk = TRK.phKind;
-  map.easeTo({ center: pos, zoom: trkZoom({ kind: TRK.phKind }), duration: fly ? 900 : 600 });
+  map.easeTo({ center: pos, zoom: trkZoom({ kind: TRK.phKind }), pitch: TRK.phKind === 'ride' ? 0 : 45, duration: fly ? 900 : 600 });
 }
 function trkPos() {
   const route = TRK.route;
