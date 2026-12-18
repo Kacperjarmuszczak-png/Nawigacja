@@ -69,12 +69,14 @@ function homeMiniActive() {
   return HOME.mini && visibleSheet() === '#sheet-home' && !state.nav && !document.body.classList.contains('planning') && $('#resume').hidden;
 }
 
-function homeRefresh() {
+function homeRefresh(fromSheet) {
   const on = homeMiniActive();
   const was = document.body.classList.contains('home-mini');
   if (on !== was) {
-    // pełny panel zjeżdża płynnie, a pasek przycisków pojawia się od razu na swoim miejscu (bez przelotu przez ekran)
-    if (on) ghostOut($('#sheet-home'));
+    // pełny panel zjeżdża płynnie, a pasek przycisków pojawia się od razu na swoim miejscu (bez przelotu przez ekran).
+    // Gdy panel startowy dopiero co został odsłonięty (np. „Anuluj” w wyszukiwaniu), nigdy nie był widoczny
+    // jako pełny – wtedy nie pokazujemy jego kopii, bo mignąłby na ułamek sekundy.
+    if (on && fromSheet !== 'shown') ghostOut($('#sheet-home'));
     const fab = $('.fab-stack');
     if (fab) { fab.classList.remove('swap'); void fab.offsetWidth; fab.classList.add('swap'); setTimeout(() => fab.classList.remove('swap'), 400); }
   }
@@ -113,7 +115,13 @@ function renderIsland() {
 }
 
 // po każdej zmianie panelu sprawdzamy, czy pokazać wyspę
-showSheet = ((orig) => function (...a) { const r = orig.apply(this, a); homeRefresh(); return r; })(showSheet);
+showSheet = ((orig) => function (...a) {
+  const before = visibleSheet();
+  const wasMini = document.body.classList.contains('home-mini');
+  const r = orig.apply(this, a);
+  homeRefresh(before === '#sheet-home' && !wasMini ? 'was' : 'shown');
+  return r;
+})(showSheet);
 renderHome = ((orig) => function (...a) { const r = orig.apply(this, a); if (document.body.classList.contains('home-mini')) renderIsland(); return r; })(renderHome);
 startNav = ((orig) => function (...a) { const r = orig.apply(this, a); homeRefresh(); return r; })(startNav);
 stopNav = ((orig) => function (...a) { HOME.mini = true; const r = orig.apply(this, a); homeRefresh(); return r; })(stopNav);
