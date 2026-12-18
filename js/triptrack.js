@@ -285,18 +285,34 @@ function trkRender() {
 
 function trkAsk(ph) {
   const box = $('#trk-ask');
+  const t = trkNow(), d = TRK.d || 0;
   let q = null;
-  if (ph.kind === 'walk' || ph.kind === 'wait') q = { k: 'board', q: `${ph.leg.line} · ${fmtClock(ph.leg.start)}`, no: 'Nie wsiadłem', yes: 'Wsiadłem' };
-  else if (ph.kind === 'ride') q = { k: 'ride', q: trkBase(ph.leg.to.name), no: 'Jadę dalej', yes: 'Wysiadłem' };
+  // pytamy dopiero, gdy to ma sens: przy przystanku albo tuż przed odjazdem / przed stacją wysiadania
+  if ((ph.kind === 'walk' || ph.kind === 'wait')
+    && (ph.kind === 'wait' || d >= ph.board.at - 300 || t >= ph.leg.start.getTime() - 10 * 60000)) {
+    q = { k: 'board', q: `${ph.leg.line} · ${fmtClock(ph.leg.start)}`, no: 'Nie wsiadłem', yes: 'Wsiadłem' };
+  } else if (ph.kind === 'ride' && (d >= ph.alight.at - 1500 || t >= ph.leg.end.getTime() - 4 * 60000)) {
+    q = { k: 'ride', q: trkBase(ph.leg.to.name), no: 'Jadę dalej', yes: 'Wysiadłem' };
+  }
   TRK.ask = q ? { ...q, ph } : null;
   box.hidden = !q;
   if (!q) return;
   $('#ta-q').textContent = q.q; $('#ta-no').textContent = q.no; $('#ta-yes').textContent = q.yes;
-  // nad kartą albo nad kapsułką
-  const ref = TRK.min ? $('#trk-cap') : $('#trk');
-  const r = ref.getBoundingClientRect(), H = window.innerHeight;
-  if (r.height) box.style.bottom = Math.round(H - r.top + 8) + 'px';
+  trkAskPlace();
 }
+// wysepka z pytaniem zawsze tuż nad kartą (albo nad kapsułką) – także w trakcie rozwijania/zwijania
+function trkAskPlace() {
+  const box = $('#trk-ask');
+  if (box.hidden) return;
+  const ref = TRK.min ? $('#trk-cap') : $('#trk');
+  const r = ref.getBoundingClientRect();
+  if (r.height) box.style.bottom = Math.round(window.innerHeight - r.top + 8) + 'px';
+}
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(() => trkAskPlace());
+  ro.observe($('#trk')); ro.observe($('#trk-cap'));
+}
+['#trk', '#trk-cap'].forEach((sel) => $(sel).addEventListener('transitionend', trkAskPlace));
 function trkAnswer(yes) {
   const a = TRK.ask;
   if (!a) return;
@@ -454,6 +470,7 @@ function trkMin(on) {
   $('#trk').classList.toggle('min', on);
   $('#trk-cap').hidden = !on || !TRK.on;
   if (!on && TRK.mini) setTimeout(() => { try { TRK.mini.resize(); TRK.miniFit = 0; trkMiniData(); } catch {} }, 30);
+  trkAskPlace(); requestAnimationFrame(trkAskPlace);
 }
 $('#trk-x').addEventListener('click', (e) => { e.stopPropagation(); trkMin(true); });
 $('#trk-cap').addEventListener('click', () => { if (TRK.lp) { TRK.lp = false; return; } trkMin(false); });
