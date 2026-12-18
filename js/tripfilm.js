@@ -241,7 +241,80 @@ $('#trk').addEventListener('click', (e) => {
   }
   tfAnswer(b.dataset.a, b.dataset.y === '1');
 }, true);
-$('#trk').addEventListener('click', (e) => { if (e.target.closest('#tf') && !e.target.closest('button')) trkOverview(); });
+/* ---------- Menu po dotknięciu wyspy u góry lub karty na dole ---------- */
+// dotknięcie nie oddala już mapy – pokazuje przyciski (styl mapy, cała trasa, moja pozycja, koniec)
+const TFI = {
+  sat: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.8 5.2 3.8 8.5s-1.2 6.1-3.8 8.5M12 3.5C9.4 5.9 8.2 8.7 8.2 12s1.2 6.1 3.8 8.5"/></svg>',
+  all: '<svg viewBox="0 0 24 24"><path d="M4 7.5 9 5l6 2.5 5-2.5v11.5L15 19l-6-2.5-5 2.5zM9 5v11.5M15 7.5V19"/></svg>',
+  me: '<svg viewBox="0 0 24 24"><path d="M20.5 3.5 3.8 10.6l7 2.6 2.6 7z" class="fill"/></svg>',
+  end: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
+function tfMenu(show, from) {
+  let m = $('#tf-menu');
+  if (!m) {
+    m = document.createElement('div'); m.id = 'tf-menu'; m.className = 'tf-menu'; m.hidden = true;
+    document.body.appendChild(m);
+    m.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      e.stopPropagation();
+      const a = b.dataset.m;
+      if (a === 'sat') { if (typeof setSatellite === 'function') setSatellite(!(typeof SAT !== 'undefined' && SAT.on)); setTimeout(() => TRK.on && trkFollow(true), 350); tfMenu(true, TF.menuFrom); return; }
+      tfMenu(false);
+      if (a === 'all') trkOverview();
+      else if (a === 'me') { TRK.dragT = 0; trkFollow(true); }
+      else if (a === 'end') { if (confirm('Zakończyć podróż?')) stopTracking(); }
+    });
+  }
+  clearTimeout(TF.menuT);
+  if (show === undefined) show = m.hidden || TF.menuFrom !== from;
+  if (!show || !TRK.on) { m.hidden = true; document.body.classList.remove('tfm-top'); return; }
+  TF.menuFrom = from;
+  const sat = typeof SAT !== 'undefined' && SAT.on;
+  m.innerHTML = `
+    <button data-m="sat" class="${sat ? 'on' : ''}"><span class="ic">${TFI.sat}</span><small>${sat ? 'Zwykła mapa' : 'Satelita'}</small></button>
+    <button data-m="all"><span class="ic">${TFI.all}</span><small>Cała trasa</small></button>
+    <button data-m="me"><span class="ic">${TFI.me}</span><small>Moja pozycja</small></button>
+    <button data-m="end" class="end"><span class="ic">${TFI.end}</span><small>Zakończ</small></button>`;
+  m.classList.toggle('low', from === 'card');
+  if (from === 'card') { const r = $('#trk').getBoundingClientRect(); m.style.top = 'auto'; m.style.bottom = Math.round(window.innerHeight - r.top + 8) + 'px'; }
+  else { const r = $('#trk-top').getBoundingClientRect(); m.style.bottom = 'auto'; m.style.top = Math.round(r.bottom + 8) + 'px'; }
+  m.hidden = false;
+  document.body.classList.toggle('tfm-top', from !== 'card');
+  TF.menuT = setTimeout(() => tfMenu(false), 8000);
+}
+$('#trk-top').removeEventListener('click', trkOverview);
+$('#trk-top').addEventListener('click', (e) => { e.stopPropagation(); tfMenu(undefined, 'top'); });
+$('#trk').addEventListener('click', (e) => {
+  if (TRK.lp) return;
+  if (e.target.closest('#tf') && !e.target.closest('button')) tfMenu(undefined, 'card');
+});
+// dotknięcie mapy chowa menu
+setTimeout(function hookMenu() {
+  if (!state.map) return setTimeout(hookMenu, 300);
+  state.map.on('click', () => tfMenu(false));
+  state.map.on('dragstart', () => tfMenu(false));
+}, 300);
+
+// symulacja: bez oddalania do całej trasy – kamera od początku jedzie za Tobą
+{
+  const baseOv = trkOverview;
+  let quiet = false;
+  trkOverview = function () { if (quiet) return; return baseOv.apply(this, arguments); };
+  const baseStart = startTracking;
+  startTracking = function (it, sim) {
+    if (!sim) return baseStart.apply(this, arguments);
+    quiet = true;
+    try { baseStart.apply(this, arguments); } finally { setTimeout(() => { quiet = false; }, 200); }
+    TRK.dragT = 0;
+    setTimeout(() => { if (TRK.on) trkFollow(true); }, 120);
+  };
+  const baseAns = trkAnswer;
+  trkAnswer = function () {
+    if (!TRK.sim) return baseAns.apply(this, arguments);
+    quiet = true;
+    try { return baseAns.apply(this, arguments); } finally { quiet = false; }
+  };
+}
 
 // mała mapka nie jest już potrzebna – mapa główna prowadzi
 trkMini = function () {};
@@ -251,5 +324,5 @@ trkMiniHide = function () {};
   const base = trkRender;
   trkRender = function () { base(); try { tfRender(); } catch (e) { console.warn(e); } };
   const baseStop = stopTracking;
-  stopTracking = function (...a) { TF.key = ''; TF.topKey = ''; TRK.doneAt = 0; return baseStop.apply(this, a); };
+  stopTracking = function (...a) { tfMenu(false); TF.key = ''; TF.topKey = ''; TRK.doneAt = 0; return baseStop.apply(this, a); };
 }

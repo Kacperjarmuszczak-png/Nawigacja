@@ -1904,3 +1904,22 @@ body.tracking .trk-ask { display: none !important; }
 @media (prefers-reduced-motion: reduce) { .tf-alarm { animation: none; } }
 /* w trakcie podróży komunikaty pod górną wyspą, nie na niej */
 body.tracking:not(.navigating) .toast { top: calc(var(--safe-t) + 112px); }
+
+/* Menu podróży po dotknięciu wyspy lub karty */
+.tf-menu { position: fixed; z-index: 9; left: 10px; right: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px; border-radius: 24px;
+  background: rgba(30, 34, 44, 0.92); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  animation: tfMenuIn 0.22s ease-out; }
+.tf-menu.low { animation-name: tfMenuUp; }
+.tf-menu[hidden] { display: none; }
+.tf-menu button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px; border-radius: 18px; background: rgba(255, 255, 255, 0.08); color: #fff; border: 0; font: inherit; }
+.tf-menu button:active { background: rgba(255, 255, 255, 0.16); transform: scale(0.96); }
+.tf-menu .ic { height: 24px; display: grid; place-items: center; color: var(--accent); }
+.tf-menu svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tf-menu svg .fill { fill: currentColor; }
+.tf-menu small { font-size: 11px; color: rgba(255, 255, 255, 0.75); text-align: center; line-height: 1.15; }
+.tf-menu button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.tf-menu button.end .ic { color: #ff453a; }
+body.planning .tf-menu, body.navigating .tf-menu { display: none; }
+@keyframes tfMenuIn { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
+@keyframes tfMenuUp { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+body.tracking.tfm-top:not(.navigating) .toast { top: calc(var(--safe-t) + 210px); }

@@ -581,7 +581,7 @@ function trkFollow(fly) {
   if (!pos) return;
   if (typeof cam !== 'undefined') { cam.pLat = cam.tLat = pos[1]; cam.pLon = cam.tLon = pos[0]; }
   TRK.zk = TRK.phKind;
-  map.easeTo({ center: pos, zoom: trkZoom({ kind: TRK.phKind }), pitch: TRK.phKind === 'ride' ? 0 : 45, duration: fly ? 900 : 600 });
+  map.easeTo({ center: pos, zoom: trkZoom({ kind: TRK.phKind }), pitch: TRK.phKind === 'ride' || (typeof SAT !== 'undefined' && SAT.on) ? 0 : 45, duration: fly ? 900 : 600 });
 }
 function trkPos() {
   const route = TRK.route;
