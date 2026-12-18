@@ -92,28 +92,43 @@ function voiceScore(v) {
 }
 function voiceLabel(v) {
   const n = `${v.name} ${v.voiceURI || ''}`;
-  const q = /premium/i.test(n) ? ' · Premium' : /enhanced|ulepsz/i.test(n) ? ' · Ulepszony' : /google|neural|natural/i.test(n) ? ' · Naturalny' : '';
-  return v.name.replace(/\s*\((Premium|Enhanced|Ulepszony|Polish|polski)[^)]*\)/gi, '').replace(/^com\.apple\.\S+\./, '') + q;
+  const q = /premium/i.test(n) ? ' · Premium' : /enhanced|ulepsz|mejorad/i.test(n) ? ' · Ulepszony' : /google|neural|natural/i.test(n) ? ' · Naturalny' : '';
+  const reg = /^es/i.test(v.lang) && !/^es-ES$/i.test(v.lang) ? ` (${v.lang.slice(3)})` : ''; // es-MX, es-US…
+  return v.name.replace(/\s*\((Premium|Enhanced|Ulepszony|Mejorada|Polish|polski|Spanish|español)[^)]*\)/gi, '').replace(/^com\.apple\.\S+\./, '') + q + reg;
 }
-function plVoices() {
-  if (!('speechSynthesis' in window)) return [];
-  return speechSynthesis.getVoices().filter((v) => /^pl/i.test(v.lang)).sort((a, b) => voiceScore(b) - voiceScore(a));
-}
+const voicesOf = (re) => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter((v) => re.test(v.lang || '')).sort((a, b) => voiceScore(b) - voiceScore(a));
+const plVoices = () => voicesOf(/^pl/i);
+const esVoices = () => voicesOf(/^es/i);
+const anyVoices = () => [...plVoices(), ...esVoices()];
 const voiceCfg = { uri: store.get('voiceURI', ''), rate: store.get('voiceRate', 1) };
 
 pickVoice = function () {
-  const vs = plVoices();
-  plVoice = vs.find((v) => v.voiceURI === voiceCfg.uri) || vs[0] || null;
-  renderVoicePick(vs);
+  // wybrany na liście (także hiszpański), a domyślnie najlepszy polski
+  plVoice = anyVoices().find((v) => v.voiceURI === voiceCfg.uri) || plVoices()[0] || null;
+  renderVoicePick();
 };
 
-function renderVoicePick(vs = plVoices()) {
+function renderVoicePick() {
   const sel = $('#set-voice-pick');
   if (!sel) return;
-  if (!vs.length) { sel.innerHTML = '<option>Głos systemowy</option>'; sel.disabled = true; return; }
+  const pl = plVoices(), es = esVoices();
+  const all = 'speechSynthesis' in window ? speechSynthesis.getVoices().length : 0;
+  const info = $('#set-voice-info');
+  if (info) info.textContent = `Głosy udostępnione przez telefon: ${pl.length} polskich, ${es.length} hiszpańskich (wszystkich ${all}).`;
+  if (!pl.length && !es.length) { sel.innerHTML = '<option>Głos systemowy</option>'; sel.disabled = true; return; }
   sel.disabled = false;
-  sel.innerHTML = vs.map((v) => `<option value="${escVoice(v.voiceURI)}"${plVoice === v ? ' selected' : ''}>${escVoice(voiceLabel(v))}</option>`).join('');
-  $('#voice-hint').hidden = !!vs[0] && voiceScore(vs[0]) >= 60; // dobry głos już jest
+  const opt = (v) => `<option value="${escVoice(v.voiceURI)}"${plVoice === v ? ' selected' : ''}>${escVoice(voiceLabel(v))}</option>`;
+  sel.innerHTML = (pl.length ? `<optgroup label="Polskie">${pl.map(opt).join('')}</optgroup>` : '')
+    + (es.length ? `<optgroup label="Hiszpańskie (czytają polski tekst z akcentem)">${es.map(opt).join('')}</optgroup>` : '');
+  $('#voice-hint').hidden = !!pl[0] && voiceScore(pl[0]) >= 100; // głos Premium już jest
+}
+
+// iPhone wczytuje głosy z opóźnieniem – pytamy kilka razy przez ~3 s
+function refreshVoices() {
+  let n = 0;
+  const tick = () => { pickVoice(); if (++n < 7) setTimeout(tick, 500); };
+  try { speechSynthesis.getVoices(); } catch {}
+  tick();
 }
 
 let lastSaid = { t: '', at: 0 };
@@ -125,7 +140,7 @@ speak = function (text) {
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(spokenText(text));
-    u.lang = 'pl-PL';
+    u.lang = plVoice ? plVoice.lang : 'pl-PL';
     if (plVoice) u.voice = plVoice;
     u.rate = voiceCfg.rate;
     u.pitch = 1;
@@ -136,7 +151,7 @@ speak = function (text) {
 $('#set-voice-pick').addEventListener('change', (e) => {
   voiceCfg.uri = e.target.value;
   store.set('voiceURI', voiceCfg.uri);
-  plVoice = plVoices().find((v) => v.voiceURI === voiceCfg.uri) || plVoice;
+  plVoice = anyVoices().find((v) => v.voiceURI === voiceCfg.uri) || plVoice;
   speakSample();
 });
 $('#set-voice-rate').value = voiceCfg.rate;
@@ -148,6 +163,17 @@ function speakSample() {
   settings.voice = was;
 }
 $('#set-voice-test').addEventListener('click', speakSample);
-$('#btn-settings')?.addEventListener('click', () => pickVoice());
+$('#btn-settings')?.addEventListener('click', () => refreshVoices());
+// „Odśwież”: ponownie pyta telefon o głosy; jeśli nic nowego nie przyszło – przeładowuje stronę
+$('#set-voice-refresh')?.addEventListener('click', () => {
+  const before = speechSynthesis.getVoices().map((v) => v.voiceURI).join('|');
+  refreshVoices();
+  toast('Szukam głosów…', 1500);
+  setTimeout(() => {
+    const after = speechSynthesis.getVoices().map((v) => v.voiceURI).join('|');
+    if (after === before) location.reload();
+    else toast('Lista głosów odświeżona', 1800);
+  }, 3200);
+});
 
-if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => pickVoice()); }
+if ('speechSynthesis' in window) { refreshVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => pickVoice()); }

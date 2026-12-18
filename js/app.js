@@ -1352,7 +1352,7 @@ function pickVoice() {
   const vs = speechSynthesis.getVoices();
   plVoice = vs.find((v) => v.lang === 'pl-PL' && /Zosia|Ewa|Premium|Enhanced/i.test(v.name)) || vs.find((v) => v.lang && v.lang.startsWith('pl')) || null;
 }
-if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
+if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', () => pickVoice()); }
 
 function speak(text) {
   if (!settings.voice || !('speechSynthesis' in window)) return;
