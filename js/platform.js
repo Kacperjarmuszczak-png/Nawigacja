@@ -1,0 +1,164 @@
+'use strict';
+/* Widok peronu: schemat toru i peronu, pociąg ze składem z PKP PLK i wybór własnego wagonu.
+   Otwierany z karty podróży, gdy idziesz na pociąg albo na niego czekasz. */
+
+const PV = { leg: null, data: null, err: '', demo: false, open: false };
+const pvE = (x) => escapeHtml(String(x ?? ''));
+const pvKey = (l) => `pvWagon:${l.line}|${localDate(new Date(l.sched || l.start))}|${l.from.name}`;
+const pvMine = (l) => store.get(pvKey(l), '');
+const pvNum = (w) => String(w.number || w.order);
+
+// przykładowy skład – tylko w symulacji, gdy PKP PLK nie podał prawdziwego
+const PV_DEMO = {
+  composition: {
+    wagons: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => ({
+      order: n, number: String(n), services: n === 10 ? ['miejsca na rowery'] : [],
+      typeName: n <= 2 ? '1 kl.' : n === 4 ? 'bar' : '2 kl.',
+    })),
+  },
+  from: { platform: '3', track: '2' },
+};
+
+function pvPlat(l) {
+  const f = PV.data && PV.data.from;
+  if (f && (f.platform || f.track)) return { p: f.platform || '', t: f.track || '' };
+  const m = String(l.track || '').match(/^\s*(\w+)\s*t\.\s*(\w+)/);
+  if (m) return { p: m[1], t: m[2] };
+  return { p: '', t: l.track || '' };
+}
+const pvWagons = () => (PV.data && PV.data.composition && PV.data.composition.wagons) || [];
+
+function pvClass(w) {
+  const k = wagonKind(w);
+  return k.includes('c1') ? '1 kl.' : k.includes('sleep') ? 'sypialny' : k.includes('rest') && !/2\s*\.?\s*kl/i.test(w.typeName || '') ? 'bar' : '2 kl.';
+}
+
+// schemat: tory z szynami i podkładami, Twój peron, pociąg na Twoim torze
+function pvMap(l) {
+  const { p, t } = pvPlat(l), ws = pvWagons(), mine = pvMine(l);
+  const tr = (y, hi, dim) => `<g opacity="${dim ? 0.45 : 1}"><line x1="0" y1="${y}" x2="390" y2="${y}" stroke="#2a2f39" stroke-width="11" stroke-dasharray="2 5"/>`
+    + `<line x1="0" y1="${y - 3}" x2="390" y2="${y - 3}" stroke="${hi ? '#8f80ff' : '#4a5160'}" stroke-width="1.5"/><line x1="0" y1="${y + 3}" x2="390" y2="${y + 3}" stroke="${hi ? '#8f80ff' : '#4a5160'}" stroke-width="1.5"/></g>`;
+  const x0 = (y1, y2, xa, xb) => [-3, 3].map((dd) => `<line x1="${xa}" y1="${y1 + dd}" x2="${xb}" y2="${y2 + dd}" stroke="#4a5160" stroke-width="1.5" opacity=".6"/>`).join('');
+  let s = '';
+  // sąsiednie tory i perony (tło, bez numerów)
+  s += tr(40, 0, 1) + tr(84, 0, 1) + `<rect x="22" y="52" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>`;
+  s += tr(128, 1, 0);
+  s += `<rect x="22" y="140" width="346" height="32" rx="7" fill="#323a48" stroke="#7a66f5" stroke-width="2"/>`;
+  s += `<text x="30" y="161" fill="#cfc8ff" font-size="12" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}</text>`;
+  s += tr(184, 0, 0) + tr(228, 0, 1) + `<rect x="22" y="240" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>` + tr(272, 0, 1);
+  s += x0(84, 128, 0, 22) + x0(184, 228, 368, 390) + x0(40, 84, 368, 390);
+  if (t) s += `<rect x="334" y="120" width="${String(t).length > 2 ? 32 : 24}" height="16" rx="5" fill="#7a66f5"/><text x="${334 + (String(t).length > 2 ? 16 : 12)}" y="132" fill="#fff" font-size="10" font-weight="800" text-anchor="middle">${pvE(t)}</text>`;
+  // pociąg: czoło po lewej, w kierunku jazdy
+  const n = ws.length || 8, gap = 3, avail = 290, ww = Math.max(10, Math.min(26, (avail - 30) / n - gap));
+  s += `<rect x="24" y="121" width="28" height="14" rx="6" fill="${ws.length ? '#6b7383' : '#3e4552'}"/>`;
+  for (let i = 0; i < n; i++) {
+    const w = ws[i], x = 56 + i * (ww + gap), me = w && mine && pvNum(w) === mine;
+    const fill = !w ? '#3e4552' : me ? '#7a66f5' : wagonKind(w).includes('c1') ? '#5d6a86' : '#4b5363';
+    s += `<rect x="${x.toFixed(1)}" y="122" width="${ww.toFixed(1)}" height="12" rx="3" fill="${fill}"/>`;
+    if (me) s += `<text x="${(x + ww / 2).toFixed(1)}" y="116" fill="#cfc8ff" font-size="10" font-weight="800" text-anchor="middle">${pvE(mine)}</text><circle cx="${(x + ww / 2).toFixed(1)}" cy="138" r="4" fill="#fff"/>`;
+  }
+  const head = tfBase(l.headsign || l.to.name);
+  s += `<text x="24" y="108" fill="#9aa3b2" font-size="10" font-weight="700">← kierunek jazdy: ${pvE(head)}</text>`;
+  return `<svg class="pv-map" viewBox="0 18 390 270" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schemat: ${pvE(p ? 'peron ' + p : 'Twój peron')}${t ? ', tor ' + pvE(t) : ''}, pociąg ${ws.length ? ws.length + ' wagonów' : ''}">${s}</svg>`;
+}
+
+function pvSheet(l) {
+  const ws = pvWagons(), mine = pvMine(l), w = ws.find((x) => pvNum(x) === mine);
+  const { p, t } = pvPlat(l);
+  let body;
+  if (!ws.length) {
+    body = `<div class="pv-empty">${PV.err === 'load' ? '<span class="spinner"></span> Pobieram skład z PKP PLK…' : pvE(PV.err || 'PKP PLK nie podaje składu dla tego kursu.')}</div>`;
+  } else {
+    const strip = ws.map((x, k) => `<button class="pv-w${pvNum(x) === mine ? ' me' : ''}${wagonKind(x).includes('c1') ? ' c1' : ''}" data-k="${k}" aria-pressed="${pvNum(x) === mine}"><b>${pvE(pvNum(x))}</b><small>${pvE(pvClass(x))}</small></button>`).join('');
+    const tiles = w
+      ? `<div class="pv-tiles"><div><small>Od czoła</small><b>${w.order}. wagon</b></div><div><small>Klasa</small><b>${pvE(pvClass(w))}</b></div></div>`
+        + (w.destination && w.destination !== l.to.name ? `<div class="pv-note">Ten wagon jedzie do: ${pvE(w.destination)}</div>` : '')
+        + (w.services && w.services.length ? `<div class="pv-note muted">${w.services.map(pvE).join(' · ')}</div>` : '')
+      : `<div class="pv-hint">Dotknij swojego wagonu – numer jest na bilecie.</div>`;
+    body = `<div class="pv-strip"><span class="pv-loco" aria-label="Lokomotywa, czoło pociągu"></span>${strip}</div>
+      ${tiles}
+      <div class="pv-leg"><span><i class="c1"></i>1 klasa</span><span><i></i>2 klasa</span><span><i class="me"></i>Twój wagon</span></div>`;
+  }
+  const src = PV.demo ? 'przykładowy skład (symulacja)' : ws.length ? 'skład wg PKP PLK' : '';
+  return `<div class="pv-hd"><b>${w ? `Twój wagon: ${pvE(mine)}` : 'Widok peronu'}</b><span>${pvE([p ? 'peron ' + p : '', t ? 'tor ' + t : ''].filter(Boolean).join(' · '))}</span></div>
+    ${body}
+    ${src ? `<div class="pv-src">${pvE(src)}</div>` : ''}
+    <button class="pv-ok" data-pv="close">Gotowe</button>`;
+}
+
+function pvDraw() {
+  const o = $('#pv'); if (!o || !PV.leg) return;
+  const l = PV.leg;
+  o.querySelector('.pv-top').innerHTML = `<b>${pvE(tfBase(l.from.name))}</b><span>${pvE(l.line)} → ${pvE(tfBase(l.headsign || l.to.name))} · ${fmtClock(l.start)}</span>`;
+  o.querySelector('.pv-mapbox').innerHTML = pvMap(l);
+  o.querySelector('.pv-sheet').innerHTML = pvSheet(l);
+  const me = o.querySelector('.pv-w.me');
+  if (me) me.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+async function pvLoad(l) {
+  PV.data = null; PV.demo = false; PV.err = 'load';
+  pvDraw();
+  let data = null;
+  if (plkProxy) {
+    try { data = await fetchComposition(l); } catch (e) { PV.err = e.message || 'Brak danych z PKP PLK'; }
+  } else PV.err = 'Skład pojawi się po podłączeniu pośrednika PKP PLK w Ustawieniach.';
+  if (PV.leg !== l) return;
+  const ok = data && data.composition && data.composition.wagons && data.composition.wagons.length;
+  if (ok) { PV.data = data; PV.err = ''; }
+  else if (TRK.sim) { PV.data = PV_DEMO; PV.demo = true; PV.err = ''; }
+  else { PV.data = data; if (PV.err === 'load') PV.err = 'PKP PLK nie podaje składu dla tego kursu.'; }
+  pvDraw();
+}
+
+function pvOpen(l) {
+  let o = $('#pv');
+  if (!o) {
+    o = document.createElement('div'); o.id = 'pv'; o.hidden = true;
+    o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Widok peronu');
+    o.innerHTML = '<div class="pv-top"></div><button class="pv-x" data-pv="close" aria-label="Zamknij"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="pv-mapbox"></div><div class="pv-sheet"></div>';
+    document.body.appendChild(o);
+    o.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.pv === 'close') return pvClose();
+      if (b.classList.contains('pv-w') && PV.leg) {
+        const w = pvWagons()[+b.dataset.k]; if (!w) return;
+        const k = pvKey(PV.leg), same = store.get(k, '') === pvNum(w);
+        store.set(k, same ? '' : pvNum(w));
+        try { navigator.vibrate && navigator.vibrate(12); } catch {}
+        pvDraw(); TF.key = ''; tfRender();
+      }
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && PV.open) pvClose(); });
+  }
+  PV.leg = l; PV.open = true;
+  o.hidden = false; o.classList.remove('out');
+  if (typeof tfMenu === 'function') tfMenu(false);
+  pvLoad(l);
+  setTimeout(() => { const x = o.querySelector('.pv-x'); x && x.focus({ preventScroll: true }); }, 50);
+}
+function pvClose() {
+  const o = $('#pv'); if (!o || o.hidden) return;
+  PV.open = false;
+  o.classList.add('out');
+  setTimeout(() => { if (!PV.open) { o.hidden = true; o.classList.remove('out'); } }, 220);
+}
+
+// przycisk na karcie podróży, gdy idziesz na pociąg lub czekasz na peronie
+const pvBaseCard = tfCard;
+tfCard = function (ph, d, t) {
+  const h = pvBaseCard(ph, d, t);
+  if ((ph.kind !== 'walk' && ph.kind !== 'wait') || !ph.leg || ph.leg.mode !== 'rail') return h;
+  if (ph.kind === 'walk' && ph.board.at - d > 1500) return h;
+  const mine = pvMine(ph.leg);
+  return h + `<button class="pv-open" data-a="pv"><span class="pv-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#cfc8ff" stroke-width="2" stroke-linecap="round"><path d="M3 8h18M3 16h18"/><rect x="5" y="10" width="14" height="4" rx="1.5"/></svg></span><span>Widok peronu</span><small>${mine ? 'wagon ' + pvE(mine) : 'wybierz wagon'}</small></button>`;
+};
+$('#trk').addEventListener('click', (e) => {
+  const b = e.target.closest('#tf button[data-a="pv"]');
+  if (!b || !TRK.on) return;
+  const ph = trkPhase(TRK.d, trkNow());
+  if (ph.leg) pvOpen(ph.leg);
+}, true);
+
+const pvBaseStop = stopTracking;
+stopTracking = function (...a) { pvClose(); return pvBaseStop.apply(this, a); };
