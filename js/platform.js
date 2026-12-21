@@ -2,7 +2,7 @@
 /* Widok peronu: schemat toru i peronu, pociąg ze składem z PKP PLK i wybór własnego wagonu.
    Otwierany z karty podróży, gdy idziesz na pociąg albo na niego czekasz. */
 
-const PV = { leg: null, data: null, err: '', demo: false, open: false };
+const PV = { leg: null, data: null, err: '', demo: false, open: false, at: '' };
 const pvE = (x) => escapeHtml(String(x ?? ''));
 const pvKey = (l) => `pvWagon:${l.line}|${localDate(new Date(l.sched || l.start))}|${l.from.name}`;
 const pvMine = (l) => store.get(pvKey(l), '');
@@ -49,6 +49,19 @@ function pvGeo(l) {
 }
 const pvSecKey = (l) => pvKey(l) + '|s';
 
+// trasa po peronie: od miejsca, gdzie jesteś (wybrany sektor, domyślnie środek peronu – zwykle tam są schody),
+// do bliższych drzwi Twojego wagonu
+function pvRoute(l, w) {
+  const g = pvGeo(l); if (!g || !w) return null;
+  let from = g.total / 2;
+  if (PV.at) for (let i = 0; i < g.nSec; i++) if (g.letter(i * PV_SEC + 1) === PV.at) from = Math.min(g.total, (i + 0.5) * PV_SEC);
+  const a = PV_LOCO + ((w.order || 1) - 1) * g.wl, doors = [a + 2, a + g.wl - 2];
+  const door = Math.abs(doors[0] - from) <= Math.abs(doors[1] - from) ? doors[0] : doors[1];
+  const m = Math.abs(door - from), dist = Math.max(5, Math.round(m / 5) * 5);
+  return { from, door, dist, near: m < 6, front: door < from, end: door === doors[0] ? 'przednie' : 'tylne' };
+}
+const pvLetters = (g) => [...Array(g.nSec)].map((_, i) => g.letter(i * PV_SEC + 1)).sort();
+
 // schemat: tory z szynami i podkładami, Twój peron, pociąg na Twoim torze
 function pvMap(l) {
   const { p, t } = pvPlat(l), ws = pvWagons(), mine = pvMine(l);
@@ -59,8 +72,8 @@ function pvMap(l) {
   // sąsiednie tory i perony (tło, bez numerów)
   s += tr(40, 0, 1) + tr(84, 0, 1) + `<rect x="22" y="52" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>`;
   s += tr(128, 1, 0);
-  s += `<rect x="22" y="140" width="346" height="32" rx="7" fill="#323a48" stroke="#7a66f5" stroke-width="2"/>`;
-  s += `<text x="30" y="153" fill="#cfc8ff" font-size="9" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}</text>`;
+  s += `<rect x="22" y="140" width="346" height="38" rx="7" fill="#323a48" stroke="#7a66f5" stroke-width="2"/>`;
+  s += `<text x="30" y="159" fill="#cfc8ff" font-size="9" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}</text>`;
   s += tr(184, 0, 0) + tr(228, 0, 1) + `<rect x="22" y="240" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>` + tr(272, 0, 1);
   s += x0(84, 128, 0, 22) + x0(184, 228, 368, 390) + x0(40, 84, 368, 390);
   if (t) s += `<rect x="334" y="120" width="${String(t).length > 2 ? 32 : 24}" height="16" rx="5" fill="#7a66f5"/><text x="${334 + (String(t).length > 2 ? 16 : 12)}" y="132" fill="#fff" font-size="10" font-weight="800" text-anchor="middle">${pvE(t)}</text>`;
@@ -71,21 +84,29 @@ function pvMap(l) {
     const w = ws[i], x = 56 + i * (ww + gap), me = w && mine && pvNum(w) === mine;
     const fill = !w ? '#3e4552' : me ? '#7a66f5' : wagonKind(w).includes('c1') ? '#5d6a86' : '#4b5363';
     s += `<rect x="${x.toFixed(1)}" y="122" width="${ww.toFixed(1)}" height="12" rx="3" fill="${fill}"/>`;
-    if (me) s += `<text x="${(x + ww / 2).toFixed(1)}" y="116" fill="#cfc8ff" font-size="10" font-weight="800" text-anchor="middle">${pvE(mine)}</text><circle cx="${(x + ww / 2).toFixed(1)}" cy="138" r="4" fill="#fff"/>`;
+    if (me) s += `<text x="${(x + ww / 2).toFixed(1)}" y="116" fill="#cfc8ff" font-size="10" font-weight="800" text-anchor="middle">${pvE(mine)}</text>`;
   }
   const g = pvGeo(l);
   if (g) {
     const x1 = 24, x2 = 56 + n * (ww + gap) - gap, k = (x2 - x1) / g.total, mw = ws.find((w) => pvNum(w) === mine), ms = mw ? g.sec(mw) : '';
     for (let i = 0; i < g.nSec; i++) {
       const a = x1 + i * PV_SEC * k, b = Math.min(x2, x1 + (i + 1) * PV_SEC * k), cx = (a + b) / 2, L = g.letter(i * PV_SEC + 1);
-      if (i) s += `<line x1="${a.toFixed(1)}" y1="157" x2="${a.toFixed(1)}" y2="171" stroke="#5a6272" stroke-width="1.5"/>`;
-      if (L === ms) s += `<rect x="${(cx - 9).toFixed(1)}" y="157" width="18" height="14" rx="4" fill="#7a66f5"/>`;
-      s += `<text x="${cx.toFixed(1)}" y="168" fill="${L === ms ? '#fff' : '#b4bac6'}" font-size="10" font-weight="800" text-anchor="middle">${L}</text>`;
+      if (i) s += `<line x1="${a.toFixed(1)}" y1="163" x2="${a.toFixed(1)}" y2="177" stroke="#5a6272" stroke-width="1.5"/>`;
+      if (L === ms) s += `<rect x="${(cx - 9).toFixed(1)}" y="163" width="18" height="14" rx="4" fill="#7a66f5"/>`;
+      s += `<text x="${cx.toFixed(1)}" y="174" fill="${L === ms ? '#fff' : '#b4bac6'}" font-size="10" font-weight="800" text-anchor="middle">${L}</text>`;
+    }
+    const r = mw && pvRoute(l, mw);
+    if (r) {
+      const sx = (x1 + r.from * k).toFixed(1), dx = (x1 + r.door * k).toFixed(1);
+      s += `<path d="M${sx} 148 H${dx} V136" fill="none" stroke="#7a66f5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
+        + `<path d="M${sx} 148 H${dx} V136" fill="none" stroke="#cfc8ff" stroke-width="1.5" stroke-dasharray="1.5 5" stroke-linecap="round"/>`
+        + `<rect x="${(+dx - 3).toFixed(1)}" y="130" width="6" height="8" rx="1.5" fill="#fff"/>`
+        + `<circle cx="${sx}" cy="148" r="9" fill="#7a66f5" opacity=".3"/><circle cx="${sx}" cy="148" r="5" fill="#fff"/><circle cx="${sx}" cy="148" r="3.4" fill="#7a66f5"/>`;
     }
   }
   const head = tfBase(l.headsign || l.to.name);
   s += `<text x="24" y="108" fill="#9aa3b2" font-size="10" font-weight="700">← kierunek jazdy: ${pvE(head)}</text>`;
-  return `<svg class="pv-map" viewBox="0 18 390 270" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schemat: ${pvE(p ? 'peron ' + p : 'Twój peron')}${t ? ', tor ' + pvE(t) : ''}, pociąg ${ws.length ? ws.length + ' wagonów' : ''}">${s}</svg>`;
+  return `<svg class="pv-map" viewBox="0 30 390 250" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schemat: ${pvE(p ? 'peron ' + p : 'Twój peron')}${t ? ', tor ' + pvE(t) : ''}, pociąg ${ws.length ? ws.length + ' wagonów' : ''}">${s}</svg>`;
 }
 
 function pvSheet(l) {
@@ -98,13 +119,15 @@ function pvSheet(l) {
     const strip = ws.map((x, k) => `<button class="pv-w${pvNum(x) === mine ? ' me' : ''}${wagonKind(x).includes('c1') ? ' c1' : ''}" data-k="${k}" aria-pressed="${pvNum(x) === mine}"><b>${pvE(pvNum(x))}</b><small>${pvE(pvClass(x))}</small></button>`).join('');
     const tiles = w
       ? `<div class="pv-tiles t3"><div class="sec"><small>Sektor</small><b>≈ ${pvE(pvGeo(l).sec(w))}</b></div><div><small>Od czoła</small><b>${w.order}. wagon</b></div><div><small>Klasa</small><b>${pvE(pvClass(w))}</b></div></div>
-        <div class="pv-sec-n">Sektor szacunkowo: zakładam, że czoło pociągu staje przy końcu peronu${pvGeo(l).flip ? ', a sektor A jest od strony końca składu' : ', a sektor A jest od strony czoła'}. Sprawdź litery na tablicach peronu. <button class="pv-flip" data-pv="flip">Litery są odwrotnie</button></div>`
+        ${(() => { const r = pvRoute(l, w), g = pvGeo(l); return `<div class="pv-route"><b>${r.near ? 'Jesteś przy drzwiach' : '≈ ' + r.dist + ' m'}</b><span>${r.near ? `${r.end} drzwi wagonu ${pvE(mine)}` : `w stronę ${r.front ? 'czoła pociągu (w lewo)' : 'końca pociągu (w prawo)'} do ${r.end === 'przednie' ? 'przednich' : 'tylnych'} drzwi wagonu ${pvE(mine)}`}</span></div>
+        <div class="pv-at"><small>Gdzie jesteś na peronie?</small><button data-at="" class="${PV.at ? '' : 'on'}" aria-pressed="${!PV.at}">Środek</button>${pvLetters(g).map((L) => `<button data-at="${L}" class="${PV.at === L ? 'on' : ''}" aria-pressed="${PV.at === L}">${L}</button>`).join('')}</div>`; })()}
+        <div class="pv-sec-n">Szacunek: czoło pociągu przy końcu peronu, ${pvGeo(l).flip ? 'sektor A od strony końca składu' : 'sektor A od strony czoła'}; bez wybranego sektora start na środku peronu. Sprawdź litery na tablicach. <button class="pv-flip" data-pv="flip">Litery są odwrotnie</button></div>`
         + (w.destination && w.destination !== l.to.name ? `<div class="pv-note">Ten wagon jedzie do: ${pvE(w.destination)}</div>` : '')
         + (w.services && w.services.length ? `<div class="pv-note muted">${w.services.map(pvE).join(' · ')}</div>` : '')
       : `<div class="pv-hint">Dotknij swojego wagonu – numer jest na bilecie.</div>`;
     body = `<div class="pv-strip"><span class="pv-loco" aria-label="Lokomotywa, czoło pociągu"></span>${strip}</div>
       ${tiles}
-      <div class="pv-leg"><span><i class="c1"></i>1 klasa</span><span><i></i>2 klasa</span><span><i class="me"></i>Twój wagon</span></div>`;
+      ${w ? '' : '<div class="pv-leg"><span><i class="c1"></i>1 klasa</span><span><i></i>2 klasa</span><span><i class="me"></i>Twój wagon</span></div>'}`;
   }
   const src = PV.demo ? 'przykładowy skład (symulacja)' : ws.length ? 'skład wg PKP PLK' : '';
   return `<div class="pv-hd"><b>${w ? `Twój wagon: ${pvE(mine)}` : 'Widok peronu'}</b><span>${pvE([p ? 'peron ' + p : '', t ? 'tor ' + t : ''].filter(Boolean).join(' · '))}</span></div>
@@ -150,6 +173,7 @@ function pvOpen(l) {
     o.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.pv === 'close') return pvClose();
+      if (b.dataset.at !== undefined) { PV.at = b.dataset.at; try { navigator.vibrate && navigator.vibrate(10); } catch {} pvDraw(); return; }
       if (b.dataset.pv === 'flip' && PV.leg) { const k = pvFlipKey(PV.leg); store.set(k, !store.get(k, false)); pvDraw(); TF.key = ''; tfRender(); return; }
       if (b.classList.contains('pv-w') && PV.leg) {
         const w = pvWagons()[+b.dataset.k]; if (!w) return;
@@ -161,6 +185,7 @@ function pvOpen(l) {
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && PV.open) pvClose(); });
   }
+  if (PV.leg !== l) PV.at = '';
   PV.leg = l; PV.open = true;
   o.hidden = false; o.classList.remove('out');
   if (typeof tfMenu === 'function') tfMenu(false);
