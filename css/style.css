@@ -1981,3 +1981,6 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .pv-route b { font-size: 22px; }
 .pv-route span { font-size: 14.5px; color: #d6dae2; }
 .pv-x:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 2px; }
+.pv-warn.soon { animation: pvWarn 1s ease-in-out infinite; }
+@keyframes pvWarn { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pv-warn.soon { animation: none; } }

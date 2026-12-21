@@ -68,7 +68,6 @@ function pvMap(l) {
   // tylko Twój tor, Twój peron i sektory
   let s = `<line x1="0" y1="128" x2="390" y2="128" stroke="#2a2f39" stroke-width="11" stroke-dasharray="2 5"/>`
     + `<line x1="0" y1="125" x2="390" y2="125" stroke="#8f80ff" stroke-width="1.5"/><line x1="0" y1="131" x2="390" y2="131" stroke="#8f80ff" stroke-width="1.5"/>`;
-  s += `<rect x="22" y="142" width="346" height="52" rx="9" fill="#323a48" stroke="#7a66f5" stroke-width="2"/>`;
   if (t) { const w2 = String(t).length > 2 ? 32 : 24; s += `<rect x="${366 - w2}" y="120" width="${w2}" height="16" rx="5" fill="#7a66f5"/><text x="${366 - w2 / 2}" y="132" fill="#fff" font-size="10" font-weight="800" text-anchor="middle">${pvE(t)}</text>`; }
   // pociąg: czoło po lewej, w kierunku jazdy
   const n = ws.length || 1, gap = 3, avail = 290, ww = Math.max(10, Math.min(26, (avail - 30) / n - gap));
@@ -85,29 +84,35 @@ function pvMap(l) {
     if (me) s += `<text x="${(x + ww / 2).toFixed(1)}" y="116" fill="#cfc8ff" font-size="10" font-weight="800" text-anchor="middle">${pvE(mine)}</text>`;
   }
   const g = pvGeo(l);
-  // sektory: wg długości składu, a bez składu orientacyjnie A–E na całej długości peronu
+  // peron: biała krawędź, żółta linia bezpieczeństwa, posadzka z tablicami sektorów
+  s += `<rect x="22" y="140" width="346" height="76" rx="5" fill="#3a4250"/><rect x="22" y="140" width="346" height="4" fill="#e9eaee"/><rect x="22" y="149" width="346" height="5" fill="#ffd400"/>`;
   const x1 = 24, x2 = g ? 56 + n * (ww + gap) - gap : 366;
   const mw = g && ws.find((w) => pvNum(w) === mine), ms = mw ? g.sec(mw) : '';
   const secs = g ? [...Array(g.nSec)].map((_, i) => [x1 + i * PV_SEC * (x2 - x1) / g.total, Math.min(x2, x1 + (i + 1) * PV_SEC * (x2 - x1) / g.total), g.letter(i * PV_SEC + 1)])
     : [...'ABCDE'].map((L, i) => [x1 + i * (x2 - x1) / 5, x1 + (i + 1) * (x2 - x1) / 5, L]);
   secs.forEach(([a, b, L], i) => {
     const cx = (a + b) / 2, hi = L === ms;
-    if (i) s += `<line x1="${a.toFixed(1)}" y1="150" x2="${a.toFixed(1)}" y2="186" stroke="#4a5262" stroke-width="1.5" stroke-dasharray="3 4"/>`;
-    if (hi) s += `<rect x="${(a + 3).toFixed(1)}" y="147" width="${(b - a - 6).toFixed(1)}" height="42" rx="7" fill="rgba(122,102,245,.32)"/>`;
-    s += `<text x="${cx.toFixed(1)}" y="${hi ? 176 : 174}" fill="${hi ? '#fff' : g ? '#b4bac6' : '#9aa1ad'}" font-size="${hi ? 20 : 15}" font-weight="900" text-anchor="middle">${L}</text>`;
+    if (i) s += `<line x1="${a.toFixed(1)}" y1="160" x2="${a.toFixed(1)}" y2="212" stroke="#4f5867" stroke-width="1.5" stroke-dasharray="3 4"/>`;
+    if (hi) s += `<rect x="${(a + 2).toFixed(1)}" y="158" width="${(b - a - 4).toFixed(1)}" height="56" rx="6" fill="rgba(255,212,0,.13)"/>`;
+    s += `<line x1="${(cx - 7).toFixed(1)}" y1="160" x2="${(cx - 7).toFixed(1)}" y2="168" stroke="#7d8493" stroke-width="1.5"/><line x1="${(cx + 7).toFixed(1)}" y1="160" x2="${(cx + 7).toFixed(1)}" y2="168" stroke="#7d8493" stroke-width="1.5"/>`
+      + `<rect x="${(cx - 14).toFixed(1)}" y="168" width="28" height="28" rx="6" fill="${hi ? '#ffd400' : '#2a2f39'}" stroke="${hi ? '#ffd400' : '#59616f'}" stroke-width="1.5"/>`
+      + `<text x="${cx.toFixed(1)}" y="188" fill="${hi ? '#111' : '#e6e8ee'}" font-size="16" font-weight="900" text-anchor="middle">${L}</text>`;
   });
-  s += `<text x="30" y="205" fill="#8e95a3" font-size="8.5" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}${g ? '' : ' · sektory orientacyjnie – sprawdź tablice'}</text>`;
+  s += `<text x="24" y="230" fill="#8e95a3" font-size="9" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}${g ? (ms ? ' · stań przy żółtej tablicy ' + ms : '') : ' · sektory orientacyjnie – sprawdź tablice'}</text>`;
+  const soon = minsUntil(new Date(l.start)) <= 2;
+  s += `<g class="pv-warn${soon ? ' soon' : ''}"><path d="M24 252 l7 -12 l7 12 z" fill="#ffd400"/><text x="31" y="250.5" fill="#111" font-size="9" font-weight="900" text-anchor="middle">!</text>`
+    + `<text x="44" y="250" fill="#ffd400" font-size="11" font-weight="800">${soon ? 'Pociąg wjeżdża – odsuń się od krawędzi peronu!' : 'Nie zbliżaj się do krawędzi – stój za żółtą linią'}</text></g>`;
   const r = mw && pvRoute(l, mw);
   if (r) {
     const k = (x2 - x1) / g.total, sx = (x1 + r.from * k).toFixed(1), dx = (x1 + r.door * k).toFixed(1);
-    s += `<path d="M${sx} 186 H${dx} V136" fill="none" stroke="#7a66f5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
-      + `<path d="M${sx} 186 H${dx} V136" fill="none" stroke="#cfc8ff" stroke-width="1.5" stroke-dasharray="1.5 5" stroke-linecap="round"/>`
+    s += `<path d="M${sx} 205 H${dx} V136" fill="none" stroke="#7a66f5" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
+      + `<path d="M${sx} 205 H${dx} V136" fill="none" stroke="#cfc8ff" stroke-width="1.5" stroke-dasharray="1.5 5" stroke-linecap="round"/>`
       + `<rect x="${(+dx - 3).toFixed(1)}" y="130" width="6" height="8" rx="1.5" fill="#fff"/>`
-      + `<circle cx="${sx}" cy="186" r="9" fill="#7a66f5" opacity=".3"/><circle cx="${sx}" cy="186" r="5" fill="#fff"/><circle cx="${sx}" cy="186" r="3.4" fill="#7a66f5"/>`;
+      + `<circle cx="${sx}" cy="205" r="9" fill="#7a66f5" opacity=".3"/><circle cx="${sx}" cy="205" r="5" fill="#fff"/><circle cx="${sx}" cy="205" r="3.4" fill="#7a66f5"/>`;
   }
   const head = tfBase(l.headsign || l.to.name);
   s += `<text x="24" y="104" fill="#9aa3b2" font-size="10" font-weight="700">← kierunek jazdy: ${pvE(head)}</text>`;
-  return `<svg class="pv-map" viewBox="0 86 390 128" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schemat: ${pvE(p ? 'peron ' + p : 'Twój peron')}${t ? ', tor ' + pvE(t) : ''}${ms ? ', Twój wagon w sektorze ' + ms : ''}">${s}</svg>`;
+  return `<svg class="pv-map" viewBox="0 86 390 174" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Schemat: ${pvE(p ? 'peron ' + p : 'Twój peron')}${t ? ', tor ' + pvE(t) : ''}${ms ? ', Twój wagon w sektorze ' + ms : ''}">${s}</svg>`;
 }
 
 function pvSheet(l) {
