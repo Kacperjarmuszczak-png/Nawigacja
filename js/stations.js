@@ -1,5 +1,5 @@
 'use strict';
-/* Dworce: ekran dworca w stylu szklanych kart – perony z torami, odjazdy i przyjazdy z numerami pociągów,
+/* Dworce: ekran dworca – schemat torów i peronów w rzeczywistej kolejności i szuflada z odjazdami; perony z torami, odjazdy i przyjazdy z numerami pociągów,
    wyszukiwanie „Dokąd jedziesz?”, wybór godziny i prowadzenie na peron (widok peronu albo trasa na dworzec).
    Perony i tory: Transitous (rozkład PKP PLK, „3 t. 5”), awaryjnie pośrednik PKP PLK. */
 
@@ -59,6 +59,7 @@ async function dwLoad(silent) {
     DW.rows = [...seen.values()].sort((a, b) => a.time - b.time);
     DW.err = '';
     if (!s.lat && d.place) { s.lat = d.place.lat; s.lon = d.place.lon; }
+    dwFetchOsm(s);
     dwRender();
     dwPlk(s, req).catch(() => {});
     if (DW.q) dwVia();
@@ -115,7 +116,106 @@ function dwMatch(x) {
   return hit ? { ok: true, via: hit } : { ok: false };
 }
 
-/* ---------------- Widok ---------------- */
+/* ---------------- Układ dworca: rzeczywista kolejność torów i peronów ---------------- */
+// 1) OpenStreetMap (Overpass): położenie peronów (ref) i torów (railway:track_ref) – kolejność w poprzek stacji
+// 2) awaryjnie z rozkładu na żywo: który tor jest przy którym peronie („3 t. 5”), tory po obu stronach peronu
+
+const dwRef = (v) => (String(v || '').match(/\d+[a-z]?/i) || [''])[0].toLowerCase();
+const dwNum = (a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || String(a).localeCompare(String(b));
+const DW_OSM = new Map();
+
+function dwOsmLayout(d, s) {
+  const k = Math.cos(s.lat * Math.PI / 180) * 111320;
+  const xy = (p) => [(p.lon - s.lon) * k, (p.lat - s.lat) * 111320];
+  const ptsOf = (e) => (e.geometry || (e.members || []).flatMap((m) => m.geometry || [])).filter((p) => p && p.lat != null).map(xy);
+  const els = d.elements || [];
+  // kierunek torów: suma odcinków szyn blisko stacji (ze zgodnym zwrotem)
+  let dx = 0, dy = 0;
+  els.filter((e) => e.tags && e.tags.railway === 'rail').forEach((e) => {
+    const p = ptsOf(e);
+    for (let i = 1; i < p.length; i++) {
+      if (Math.hypot(p[i][0], p[i][1]) > 250) continue;
+      let vx = p[i][0] - p[i - 1][0], vy = p[i][1] - p[i - 1][1];
+      if (vx * dx + vy * dy < 0) { vx = -vx; vy = -vy; }
+      dx += vx; dy += vy;
+    }
+  });
+  const L = Math.hypot(dx, dy); if (!L) return null;
+  const nx = -dy / L, ny = dx / L;
+  const proj = (p, r) => { const q = p.filter((a) => Math.hypot(a[0], a[1]) < r); return q.length ? q.reduce((t, a) => t + a[0] * nx + a[1] * ny, 0) / q.length : null; };
+  const plat = new Map(), trk = new Map();
+  const add = (m, ref, v) => { if (!ref || v == null) return; if (!m.has(ref)) m.set(ref, []); m.get(ref).push(v); };
+  els.forEach((e) => {
+    const t = e.tags || {}, p = ptsOf(e);
+    if (t.railway === 'platform') add(plat, dwRef(t.ref || t['railway:platform_ref'] || t.local_ref), proj(p, 350));
+    else if (t.railway === 'rail') add(trk, dwRef(t['railway:track_ref']), proj(p, 180));
+    else if (t.railway === 'platform_edge') add(trk, dwRef(t.ref || t['railway:track_ref']), proj(p, 350));
+  });
+  const med = (a) => { a = [...a].sort((x, y) => x - y); return a[a.length >> 1]; };
+  const P = [...plat].map(([ref, v]) => ({ k: 'p', ref, s: v.reduce((a, b) => a + b, 0) / v.length }));
+  if (!P.length) return null;
+  const lo = Math.min(...P.map((x) => x.s)) - 9, hi = Math.max(...P.map((x) => x.s)) + 9;
+  const T = [...trk].map(([ref, v]) => ({ k: 't', ref, s: med(v) })).filter((x) => x.s >= lo && x.s <= hi);
+  let items = [...P, ...T].sort((a, b) => a.s - b.s);
+  const ps = items.filter((x) => x.k === 'p');
+  if (ps.length > 1 && dwNum(ps[0].ref, ps[ps.length - 1].ref) > 0) items.reverse();
+  return items.map(({ k, ref }) => ({ k, ref }));
+}
+
+async function dwFetchOsm(s) {
+  if (!s.lat || DW_OSM.has(s.id)) return;
+  const saved = store.get('dwLay:' + s.id, null);
+  if (saved && Date.now() - saved.t < 30 * 864e5) { DW_OSM.set(s.id, saved.v); return; }
+  DW_OSM.set(s.id, null);
+  const d = 320 / 111320, dl = d / Math.cos(s.lat * Math.PI / 180);
+  const bb = `${(s.lat - d).toFixed(5)},${(s.lon - dl).toFixed(5)},${(s.lat + d).toFixed(5)},${(s.lon + dl).toFixed(5)}`;
+  const q = `[out:json][timeout:20];(way["railway"="platform"](${bb});relation["railway"="platform"](${bb});way["railway"="platform_edge"](${bb});way["railway"="rail"]["railway:track_ref"](${bb}););out tags geom(${bb});`;
+  try {
+    const r = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const v = dwOsmLayout(await r.json(), s);
+    DW_OSM.set(s.id, v);
+    store.set('dwLay:' + s.id, { t: Date.now(), v });
+    if (DW.stop === s) dwRender();
+  } catch { setTimeout(() => DW_OSM.delete(s.id), 120000); }
+}
+
+// pary peron–tor z rozkładu (najczęstszy peron dla toru)
+function dwPairs() {
+  const c = new Map();
+  DW.rows.forEach((x) => { const pl = dwPlat(x); if (!pl.t) return; const k = pl.p + '|' + pl.t; c.set(k, (c.get(k) || 0) + 1); });
+  const best = new Map();
+  [...c].forEach(([k, n]) => { const [p, t] = k.split('|'); const b = best.get(t); if (!b || n > b.n) best.set(t, { p, n }); });
+  return [...best].map(([t, b]) => ({ p: b.p, t }));
+}
+function dwLayout() {
+  const pairs = dwPairs(), livP = new Set(pairs.map((x) => dwRef(x.p)).filter(Boolean));
+  const osm = DW_OSM.get(DW.stop.id);
+  if (osm && osm.length) {
+    const op = new Set(osm.filter((x) => x.k === 'p').map((x) => x.ref));
+    const hit = [...livP].filter((p) => op.has(p)).length;
+    if (!livP.size || hit >= Math.ceil(livP.size / 2)) {
+      const items = osm.map((x) => ({ ...x }));
+      const ot = new Set(items.filter((x) => x.k === 't').map((x) => x.ref));
+      pairs.filter((x) => !ot.has(dwRef(x.t))).forEach((x) => { // tor z rozkładu, którego nie ma w OSM – przy jego peronie
+        const i = items.findIndex((y) => y.k === 'p' && y.ref === dwRef(x.p));
+        items.splice(i < 0 ? items.length : i + 1, 0, { k: 't', ref: dwRef(x.t) });
+      });
+      return { items, src: 'osm' };
+    }
+  }
+  const byP = new Map();
+  pairs.forEach((x) => { const p = dwRef(x.p); if (!byP.has(p)) byP.set(p, []); byP.get(p).push(dwRef(x.t)); });
+  const items = [];
+  [...byP.keys()].sort((a, b) => (a === '') - (b === '') || dwNum(a, b)).forEach((p) => {
+    const ts = byP.get(p).sort(dwNum);
+    if (!p) { ts.forEach((t) => items.push({ k: 't', ref: t })); return; }
+    items.push({ k: 't', ref: ts[0] }, { k: 'p', ref: p }, ...ts.slice(1).map((t) => ({ k: 't', ref: t })));
+  });
+  return { items, src: 'live' };
+}
+
+/* ---------------- Widok: schemat + szuflada ---------------- */
 
 function dwRowHtml(x, m) {
   const pl = dwPlat(x), key = dwKey(x), sel = DW.sel === key, arr = DW.kind === 'arr';
@@ -126,14 +226,32 @@ function dwRowHtml(x, m) {
   return `<button class="dw-row${sel ? ' on' : ''}${x.cancelled ? ' cx' : ''}" data-k="${dwE(key)}" aria-pressed="${sel}">
     <span class="dw-tb${sel ? ' on' : ''}" aria-label="tor ${dwE(pl.t || 'nieznany')}">${dwE(pl.t || '?')}</span>
     <span class="dw-t"><b>${arr ? 'z: ' : ''}${dwE(x.head)}</b><small><span class="dw-no">${dwE(dwLabel(x))}</span>${x.tr.name ? ' ' + dwE(x.tr.name) : ''}${m.via ? ` · przez ${dwE(tfBase(m.via))}` : ''}${chg ? ' · <em class="dw-warn">zmiana toru!</em>' : ''}</small></span>
-    <span class="dw-h"><b${late > 0 ? ` class="dw-${late > 5 ? 'bad' : 'warn'}"` : ''}>${fmtClock(x.time)}</b><small>${!DW.at && mins >= 0 && mins < 60 && !x.cancelled ? (mins <= 0 ? 'teraz' : `za ${mins} min`) + ' · ' : ''}${st}</small></span>
+    <span class="dw-pe">${pl.p ? 'per. ' + dwE(pl.p) : ''}</span>
+    <span class="dw-h"><b${late > 0 ? ` class="dw-${late > 5 ? 'bad' : 'warn'}"` : ''}>${fmtClock(x.time)}</b><small>${!DW.at && mins >= 0 && mins < 60 && !x.cancelled ? (mins <= 0 ? 'teraz · ' : `za ${mins} min · `) : ''}${st}</small></span>
   </button>${sel ? `<div class="dw-det" data-k="${dwE(key)}"></div>` : ''}`;
+}
+
+function dwMapHtml(list) {
+  const lay = dwLayout();
+  if (!lay.items.length) return { html: '', src: '' };
+  const sel = dwSelRow(), sp = sel ? dwRef(dwPlat(sel).p) : '', stt = sel ? dwRef(dwPlat(sel).t) : '';
+  const now = Date.now(), arr = DW.kind === 'arr';
+  const next = new Map();
+  list.forEach(([x]) => { const t = dwRef(dwPlat(x).t); if (t && !next.has(t) && !x.cancelled) next.set(t, x); });
+  const used = new Set(DW.rows.map((x) => dwRef(dwPlat(x).t)));
+  const html = lay.items.map((it) => {
+    if (it.k === 'p') return `<div class="dw-pf${it.ref === sp ? ' on' : ''}"><span>PERON ${dwE(it.ref.toUpperCase())}</span></div>`;
+    const x = next.get(it.ref), on = it.ref === stt, m = x ? (x.time - now) / 60000 : 99;
+    const soon = x && !DW.at && m < 6 && m > -2; // pociąg wjeżdża lub stoi przy peronie (wg rozkładu i opóźnień)
+    const lab = x ? `<span class="dw-nx${soon ? ' soon' : ''}${on ? ' on' : ''}">${soon ? '<i class="dw-train" aria-hidden="true"></i>' : ''}${fmtClock(x.time)} ${arr ? 'z: ' : ''}${dwE(tfBase(x.head))}<small> · ${dwE(dwLabel(x))}</small></span>` : '';
+    return `<button class="dw-trk${on ? ' on' : ''}${!used.has(it.ref) ? ' idle' : ''}${DW.q && !x ? ' dim' : ''}" data-t="${dwE(it.ref)}"${x ? ` data-k="${dwE(dwKey(x))}"` : ' tabindex="-1"'} aria-label="tor ${dwE(it.ref)}${x ? ', ' + fmtClock(x.time) + ' ' + dwE(x.head) : ''}"><i class="dw-rail"></i>${lab}<span class="dw-tn">${dwE(it.ref)}</span></button>`;
+  }).join('');
+  return { html, src: lay.src };
 }
 
 function dwRender() {
   const o = $('#dw'); if (!o || !DW.stop) return;
   const arr = DW.kind === 'arr';
-  // nagłówek: liczba peronów i torów z rozkładu tego dworca
   const ps = new Set(), ts = new Set();
   DW.rows.forEach((x) => { const pl = dwPlat(x); if (pl.p) ps.add(pl.p); if (pl.t) ts.add(pl.t); });
   o.querySelector('.dw-meta').textContent = ['Dworzec', ps.size ? dwPl(ps.size, 'peron', 'perony', 'peronów') : '', ts.size ? dwPl(ts.size, 'tor', 'tory', 'torów') : '', fmtClock(new Date())].filter(Boolean).join(' · ');
@@ -145,38 +263,27 @@ function dwRender() {
   o.querySelector('.dw-when b').textContent = DW.at ? `od ${fmtClock(DW.at)}` : 'Teraz';
   o.querySelector('.dw-now').hidden = !DW.at;
 
+  const list = [];
+  let wait = 0;
+  DW.rows.forEach((x) => { const m = dwMatch(x); if (m.wait) wait++; if (m.ok) list.push([x, m]); });
+  const map = o.querySelector('.dw-map'), lay = o.querySelector('.dw-lay');
+  const mh = DW.rows.length ? dwMapHtml(list) : { html: '', src: '' };
+  map.hidden = !mh.html;
+  const msc = map.scrollTop;
+  lay.innerHTML = mh.html;
+  map.scrollTop = msc;
+  o.classList.toggle('mapmin', !!DW.min && !!mh.html);
+
   const box = o.querySelector('.dw-list');
   const sc = box.scrollTop;
   let html = '';
   if (DW.err) html = `<div class="dw-empty">${dwE(DW.err)}<br><button class="dw-chip" data-dw="retry">Spróbuj ponownie</button></div>`;
   else if (!DW.rows.length) html = `<div class="dw-empty"><span class="spinner"></span>Wczytuję ${arr ? 'przyjazdy' : 'odjazdy'}…</div>`;
   else {
-    const groups = new Map(); let wait = 0, hits = 0;
-    DW.rows.forEach((x) => {
-      const m = dwMatch(x);
-      if (m.wait) wait++;
-      if (!m.ok) return;
-      hits++;
-      const p = dwPlat(x).p || '';
-      if (!groups.has(p)) groups.set(p, []);
-      groups.get(p).push([x, m]);
-    });
-    const keys = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || (parseInt(a, 10) || 99) - (parseInt(b, 10) || 99) || a.localeCompare(b));
-    keys.forEach((p) => {
-      const list = groups.get(p);
-      const hi = list.some(([x]) => dwKey(x) === DW.sel);
-      const tracks = [...new Set(list.map(([x]) => dwPlat(x).t).filter(Boolean))].sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0));
-      const open = DW.more.has(p) || !!DW.q;
-      const selIdx = list.findIndex(([x]) => dwKey(x) === DW.sel);
-      const lim = open ? list.length : Math.max(3, selIdx + 1);
-      html += `<section class="dw-card${hi ? ' on' : ''}"><div class="dw-ch"><b>${p ? 'Peron ' + dwE(p) : 'Peron jeszcze nieznany'}</b>${tracks.length ? `<small>${tracks.length > 1 ? 'tory' : 'tor'} ${tracks.map(dwE).join(' · ')}</small>` : ''}</div>`
-        + list.slice(0, lim).map(([x, m]) => dwRowHtml(x, m)).join('')
-        + (list.length > lim ? `<button class="dw-more" data-p="${dwE(p)}">Pokaż jeszcze ${list.length - lim}</button>` : '')
-        + '</section>';
-    });
+    html = list.map(([x, m]) => dwRowHtml(x, m)).join('');
     if (DW.q && wait && DW.viaBusy) html += `<div class="dw-empty small"><span class="spinner"></span>Sprawdzam, które pociągi jadą przez „${dwE(DW.q)}”…</div>`;
-    else if (DW.q && !hits) html = `<div class="dw-empty">Brak ${arr ? 'przyjazdów z' : 'pociągów do'} „${dwE(DW.q)}” w najbliższym czasie.<br><button class="dw-chip" data-dw="later">Później</button></div>`;
-    html += `<div class="dw-src">Perony, tory i godziny wg rozkładu PKP PLK (Transitous)${DW.rows.some((x) => x.rt) ? ', opóźnienia na żywo' : ''}.</div>`;
+    else if (DW.q && !list.length) html = `<div class="dw-empty">Brak ${arr ? 'przyjazdów z' : 'pociągów do'} „${dwE(DW.q)}” w najbliższym czasie.<br><button class="dw-chip" data-dw="later">Później</button></div>`;
+    html += `<div class="dw-src">${mh.src === 'osm' ? 'Układ torów i peronów wg OpenStreetMap. ' : mh.src ? 'Kolejność peronów wg numerów, tory przy peronach wg rozkładu. ' : ''}Perony, tory i godziny wg rozkładu PKP PLK (Transitous)${DW.rows.some((x) => x.rt) ? ', opóźnienia na żywo' : ''}.</div>`;
   }
   box.innerHTML = html;
   box.scrollTop = sc;
@@ -244,7 +351,8 @@ function dwBuild() {
         <button class="dw-now" data-dw="now" aria-label="Wróć do teraz" hidden>✕</button>
         <label class="dw-when"><b>Teraz</b> ▾<input type="time" aria-label="Godzina odjazdu"></label></div>
     </header>
-    <div class="dw-list"></div>
+    <div class="dw-map"><div class="dw-lay"></div></div>
+    <div class="dw-sheet"><button class="dw-grab" data-dw="grab" aria-label="Zwiń lub rozwiń schemat"><i></i></button><div class="dw-list"></div></div>
     <button class="dw-go" data-dw="go" hidden></button>`;
   document.body.appendChild(o);
   const inp = o.querySelector('.dw-q input'), clr = o.querySelector('.dw-clr');
@@ -272,12 +380,14 @@ function dwBuild() {
     if (a === 'now') { DW.at = null; tm.value = ''; DW.sel = ''; dwLoad(); return; }
     if (a === 'later') { const l = DW.rows[DW.rows.length - 1]; DW.at = new Date((l ? l.time.getTime() : Date.now()) + 60000); dwLoad(); return; }
     if (b.dataset.k && b.closest('.dw-kind')) { if (DW.kind !== b.dataset.k) { DW.kind = b.dataset.k; DW.sel = ''; DW.more.clear(); DW.via.clear(); dwLoad(); } return; }
-    if (b.classList.contains('dw-more')) { DW.more.add(b.dataset.p); dwRender(); return; }
+    if (a === 'grab') { DW.min = !DW.min; dwRender(); return; }
+    if (b.classList.contains('dw-trk')) { if (!b.dataset.k) return; DW.sel = DW.sel === b.dataset.k ? '' : b.dataset.k; dwRender(); const r = o.querySelector('.dw-row.on'); r && r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
     if (b.classList.contains('dw-row')) {
       DW.sel = DW.sel === b.dataset.k ? '' : b.dataset.k;
       try { navigator.vibrate && navigator.vibrate(10); } catch {}
       dwRender();
       const r = o.querySelector('.dw-row.on'); r && r.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const t = o.querySelector('.dw-trk.on'); t && t.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && DW.open && !PV.open && !($('#pv') && !$('#pv').hidden)) dwClose(); });
@@ -286,11 +396,12 @@ function dwBuild() {
 
 function dwOpen(s) {
   const o = $('#dw') || dwBuild();
-  if (!DW.stop || DW.stop.id !== s.id) { DW.sel = ''; DW.q = ''; DW.at = null; DW.kind = 'dep'; DW.via.clear(); DW.more.clear(); o.querySelector('.dw-q input').value = ''; o.querySelector('.dw-clr').hidden = true; o.querySelector('.dw-when input').value = ''; }
+  if (!DW.stop || DW.stop.id !== s.id) { DW.sel = ''; DW.q = ''; DW.at = null; DW.kind = 'dep'; DW.via.clear(); DW.more.clear(); DW.min = false; o.querySelector('.dw-q input').value = ''; o.querySelector('.dw-clr').hidden = true; o.querySelector('.dw-when input').value = ''; }
   DW.stop = s; DW.open = true; DW.rows = []; DW.err = '';
   o.hidden = false; o.classList.remove('out');
   o.querySelector('.dw-list').scrollTop = 0;
   dwLoad();
+  dwFetchOsm(s);
   clearInterval(DW.timer);
   DW.timer = setInterval(() => { if (DW.open && !document.hidden) dwLoad(true); }, 30000);
   setTimeout(() => { const x = o.querySelector('.dw-x'); x && x.focus({ preventScroll: true }); }, 50);
