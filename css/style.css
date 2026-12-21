@@ -2002,20 +2002,20 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .ti-chip.dw .ti-ic { background: linear-gradient(180deg, #9d8cff, #7a66f5); color: #fff; }
 .ti-chip.fav-all .ti-ic { background: linear-gradient(180deg, #ffd84d, #ffb300); color: #fff; }
 /* wejście: kapsułki wyskakują po kolei ze swoich krawędzi */
-.top-island.enter > .ti-search { animation: capTop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
-.top-island.enter > .ti-wx { animation: capLeft 0.5s 0.06s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
-.top-island.enter > .ti-btn { animation: capRight 0.5s 0.06s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
-.top-island.enter .ti-chip { animation: capLeft 0.5s calc(0.08s + var(--i, 0) * 0.05s) cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+.top-island.enter > .ti-search { animation: capTop 0.72s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
+.top-island.enter > .ti-wx { animation: capLeft 0.72s 0.08s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+.top-island.enter > .ti-btn { animation: capRight 0.72s 0.08s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+.top-island.enter .ti-chip { animation: capLeft 0.72s calc(0.12s + var(--i, 0) * 0.07s) cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
 .top-island.enter .ti-right .ti-chip { animation-name: capRight; }
 .ti-chip:nth-child(2) { --i: 1; } .ti-chip:nth-child(3) { --i: 2; }
 @keyframes capTop { from { opacity: 0; transform: translateY(-30px) scale(0.9); } }
 @keyframes capLeft { from { opacity: 0; transform: translateX(-36px) scale(0.8); } }
 @keyframes capRight { from { opacity: 0; transform: translateX(36px) scale(0.8); } }
-.ghost.cap-fade { animation: capFade 0.22s ease-out forwards !important; }
+.ghost.cap-fade { animation: capFade 0.3s ease-out forwards !important; }
 @keyframes capFade { to { opacity: 0; } }
 /* panel otwarty z kapsułki: pasek mapy zostaje na dole i gaśnie */
 body.cap-sheet .weather { display: none; }
-.fab-stack { transition: bottom 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.22s, transform 0.2s; }
+.fab-stack { transition: bottom 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.3s, transform 0.2s; }
 body.cap-sheet .fab-stack { opacity: 0; pointer-events: none; }
 body.home-mini .live-pop { left: 0; right: 0; margin: 0 auto; transform: none; }
 

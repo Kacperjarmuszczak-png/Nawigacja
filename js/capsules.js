@@ -34,19 +34,19 @@ function capOpen(el, r) {
   el.style.transformOrigin = '0 0';
   const p = el.getBoundingClientRect();
   if (!p.width || !p.height) return;
-  capAnim(el, [capSmall(r, p), CAP_BIG], { duration: 620, easing: CAP_SPRING })
+  capAnim(el, [capSmall(r, p), CAP_BIG], { duration: 900, easing: CAP_SPRING })
     .finished.then(() => { el.style.transformOrigin = ''; }).catch(() => {});
-  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130, easing: 'ease-out' });
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 190, easing: 'ease-out' });
 }
 
 function capClose(g, r, done) {
   g.style.transformOrigin = '0 0';
   const p = g.getBoundingClientRect();
-  const o = { duration: 340, easing: 'cubic-bezier(0.4, 0, 0.1, 1)', fill: 'forwards' };
+  const o = { duration: 480, easing: 'cubic-bezier(0.4, 0, 0.1, 1)', fill: 'forwards' };
   g.animate([CAP_BIG, capSmall(r, p)], o);
   g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { ...o, easing: 'linear' }).finished.then(done).catch(done);
 }
-const capBounce = (el) => el && !capCalm() && el.animate([{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: 320, delay: 230, easing: 'ease-out' });
+const capBounce = (el) => el && !capCalm() && el.animate([{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: 420, delay: 340, easing: 'ease-out' });
 
 /* ---- panele (wyszukiwanie, ustawienia, sklepy, dworce, odjazdy) ---- */
 showSheet = ((orig) => function (...a) {

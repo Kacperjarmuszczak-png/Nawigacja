@@ -87,7 +87,7 @@ function homeRefresh(fromSheet) {
   }
   document.body.classList.toggle('home-mini', on);
   $('#top-island').hidden = !on;
-  if (on && !was) { const t = $('#top-island'); t.classList.add('enter'); setTimeout(() => t.classList.remove('enter'), 900); }
+  if (on && !was) { const t = $('#top-island'); t.classList.add('enter'); setTimeout(() => t.classList.remove('enter'), 1300); }
   if (on) renderIsland();
   requestAnimationFrame(updateSheetVar);
 }
