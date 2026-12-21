@@ -65,6 +65,7 @@ function renderIslandPreviews() {
   });
 }
 
+const HOME_CAPS = ['#sheet-search', '#sheet-settings', '#sheet-stops', '#sheet-shops', '#sheet-board'];
 function homeMiniActive() {
   return HOME.mini && visibleSheet() === '#sheet-home' && !state.nav && !document.body.classList.contains('planning') && $('#resume').hidden;
 }
@@ -72,7 +73,11 @@ function homeMiniActive() {
 function homeRefresh(fromSheet) {
   const on = homeMiniActive();
   const was = document.body.classList.contains('home-mini');
-  if (on !== was) {
+  // panel otwarty z kapsułki: przyciski mapy gasną na swoim miejscu, zamiast przeskakiwać na bok
+  const cap = !on && !state.nav && !document.body.classList.contains('planning') && HOME_CAPS.includes(visibleSheet());
+  document.body.classList.toggle('cap-sheet', cap);
+  if (!on && was) ghostOut($('#top-island'), 'cap-fade');
+  if (on !== was && !cap) {
     // pełny panel zjeżdża płynnie, a pasek przycisków pojawia się od razu na swoim miejscu (bez przelotu przez ekran).
     // Gdy panel startowy dopiero co został odsłonięty (np. „Anuluj” w wyszukiwaniu), nigdy nie był widoczny
     // jako pełny – wtedy nie pokazujemy jego kopii, bo mignąłby na ułamek sekundy.
@@ -82,6 +87,7 @@ function homeRefresh(fromSheet) {
   }
   document.body.classList.toggle('home-mini', on);
   $('#top-island').hidden = !on;
+  if (on && !was) { const t = $('#top-island'); t.classList.add('enter'); setTimeout(() => t.classList.remove('enter'), 900); }
   if (on) renderIsland();
   requestAnimationFrame(updateSheetVar);
 }
@@ -95,24 +101,19 @@ function islandChip(label, icon, cls, onTap) {
   return b;
 }
 
+// każda funkcja ma swoje miejsce: narzędzia po lewej na dole, Dom i ulubione po prawej na dole
 function renderIsland() {
-  const box = $('#ti-chips');
-  box.innerHTML = '';
-  const f = getFavs();
+  const box = $('#ti-chips'), right = $('#ti-right');
   const svg = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`;
-  const fav = (key, label, icon, cls, p) => box.appendChild(islandChip(label, icon, cls, () => (p ? selectDest(p, false) : openPicker('fav:' + key))));
-  // najpierw funkcje – zawsze widoczne bez przewijania, potem ulubione
+  box.innerHTML = '';
   box.appendChild(islandChip('Sklepy', svg('<path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/>'), 'tool shops', () => $('#home-shops-btn').click()));
   box.appendChild(islandChip('Odjazdy', svg('<rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5"/>'), 'tool board', () => $('#home-boards-btn').click()));
-  if (f.home) fav('home', 'Dom', svg(FAV_ICONS.home), 'home', f.home);
-  if (f.work) fav('work', 'Praca', svg(FAV_ICONS.work), 'work', f.work);
-  f.extra.forEach((p, i) => {
-    if (!p) return;
-    const n = shortName(p.name);
-    fav('x' + i, n, `<b>${escapeHtml((n.match(/[\p{L}\d]/u) || ['★'])[0].toUpperCase())}</b>`, 'extra c' + (favHue(p.name) % 5), p);
-  });
-  if (!f.home) fav('home', 'Dom', svg(FAV_ICONS.home), 'home add', null);
-  box.appendChild(islandChip('Więcej', svg('<circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/>'), 'tool more', () => { HOME.mini = false; homeRefresh(); }));
+  if (right.querySelector('[aria-expanded="true"]')) return; // otwarte okienko trzyma się swojej kapsułki
+  right.innerHTML = '';
+  const fav = islandChip('Ulubione', svg('<path class="fill" d="m12 4 2.4 5 5.5.7-4 3.8 1 5.5-4.9-2.7L7.1 19l1-5.5-4-3.8 5.5-.7z"/>'), 'tool fav-all', () => capFavs(fav));
+  right.appendChild(fav);
+  const h = getFavs().home;
+  if (h) right.appendChild(islandChip('Dom', svg(FAV_ICONS.home), 'home', () => selectDest(h, false)));
 }
 
 // po każdej zmianie panelu sprawdzamy, czy pokazać wyspę
@@ -129,7 +130,6 @@ stopNav = ((orig) => function (...a) { HOME.mini = true; const r = orig.apply(th
 
 $('#ti-search').addEventListener('click', () => openPicker('to'));
 $('#ti-settings').addEventListener('click', () => { renderIslandPreviews(); $('#btn-settings').click(); });
-$('#ti-toggle').addEventListener('click', () => $('#top-island').classList.toggle('open'));
 $('#btn-settings').addEventListener('click', () => renderIslandPreviews());
 
 // zwinięcie pełnego panelu (gest w dół / dotknięcie uchwytu) = powrót do wyspy

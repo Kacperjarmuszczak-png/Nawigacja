@@ -1,6 +1,6 @@
-const CACHE = 'nawigacja-v105';
+const CACHE = 'nawigacja-v106';
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/mapstyle.js', 'js/app.js', 'js/voice.js', 'js/transit.js', 'js/handoff.js', 'js/altlines.js', 'js/extras.js', 'js/boards.js', 'js/live.js', 'js/shops.js', 'js/traffic.js', 'js/navstyle.js', 'js/navpetal.js', 'js/navtransit.js', 'js/navweather.js', 'js/satellite.js', 'js/home.js', 'js/triptrack.js', 'js/tripfilm.js', 'js/platform.js', 'js/stations.js', 'js/homeweather.js', 'version.json', 'icons/apps/apple-maps.png', 'icons/apps/petal-maps.png',
+  './', 'index.html', 'css/style.css', 'js/mapstyle.js', 'js/app.js', 'js/voice.js', 'js/transit.js', 'js/handoff.js', 'js/altlines.js', 'js/extras.js', 'js/boards.js', 'js/live.js', 'js/shops.js', 'js/traffic.js', 'js/navstyle.js', 'js/navpetal.js', 'js/navtransit.js', 'js/navweather.js', 'js/satellite.js', 'js/home.js', 'js/triptrack.js', 'js/tripfilm.js', 'js/platform.js', 'js/stations.js', 'js/homeweather.js', 'js/capsules.js', 'version.json', 'icons/apps/apple-maps.png', 'icons/apps/petal-maps.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];

@@ -716,7 +716,7 @@ $('#search-cancel').addEventListener('click', closePicker);
 const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip', '#sheet-stops', '#sheet-board', '#sheet-shops'];
 // Płynne chowanie: kopia znikającego elementu zjeżdża w dół i gaśnie (oryginał chowa się od razu,
 // więc logika aplikacji widzi stan natychmiast)
-function ghostOut(el, cls = 'ghost-out') {
+function ghostOut(el, cls = 'ghost-out', next = '') {
   if (!el || document.documentElement.classList.contains('boot')) return;
   const r = el.getBoundingClientRect();
   if (!r.height || getComputedStyle(el).display === 'none') return;
@@ -726,12 +726,14 @@ function ghostOut(el, cls = 'ghost-out') {
   g.classList.add('ghost', cls);
   Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', right: 'auto', bottom: 'auto', margin: '0', transform: 'none', translate: 'none' });
   document.body.appendChild(g);
+  g.scrollTop = el.scrollTop; // kopia bez przeskoku na początek listy
+  if (typeof capGhost === 'function' && capGhost(el, g, next)) return;
   setTimeout(() => g.remove(), 320);
 }
 
 function showSheet(id) {
   if (!id && !state.nav) id = '#sheet-home';
-  SHEETS.forEach((s) => { if (s !== id && !$(s).hidden) ghostOut($(s)); });
+  SHEETS.forEach((s) => { if (s !== id && !$(s).hidden) ghostOut($(s), 'ghost-out', id); });
   SHEETS.forEach((s) => { $(s).hidden = s !== id; });
   document.body.classList.toggle('has-sheet', !!id && id !== '#sheet-search');
   if (id === '#sheet-home') renderHome();
@@ -739,7 +741,7 @@ function showSheet(id) {
 }
 function updateSheetVar() {
   const v = visibleSheet();
-  const h = v && v !== '#sheet-search' ? $(v).getBoundingClientRect().height : 0;
+  const h = v && v !== '#sheet-search' ? $(v).offsetHeight : 0; // bez wpływu trwającej animacji skali
   document.documentElement.style.setProperty('--sheet-h', h + 'px');
   // przyciski mapy nie mogą wjeżdżać na panel planowania ani na wyspę u góry
   const fab = $('.fab-stack');
@@ -891,11 +893,8 @@ async function updateWeather() {
     const d = await (await fetch('https://api.open-meteo.com/v1/forecast?' + p)).json();
     const c = d.current;
     if (!c) return;
-    state.wx = { code: c.weather_code, day: c.is_day };
-    $('#weather-i').innerHTML = wxIcon(c.weather_code, c.is_day);
-    homeWx(c.weather_code, c.is_day);
-    $('#weather-t').textContent = `${Math.round(c.temperature_2m)}°`;
-    $('#weather').hidden = false;
+    state.wx = { code: c.weather_code, day: c.is_day, t: Math.round(c.temperature_2m) };
+    if (typeof wxShow === 'function') wxShow(); // gdy skrypty jeszcze się ładują, homeweather.js pokaże pogodę po starcie
   } catch { weatherAt = 0; }
 }
 
@@ -2238,7 +2237,7 @@ function checkNotify(j) {
 
 /* ---------------- Ustawienia ---------------- */
 
-let sheetBeforeSettings = '#sheet-search';
+let sheetBeforeSettings = null;
 $('#btn-settings').addEventListener('click', () => {
   if (!$('#sheet-settings').hidden) { showSheet(sheetBeforeSettings); return; }
   sheetBeforeSettings = visibleSheet() === '#sheet-settings' ? null : visibleSheet();

@@ -161,4 +161,11 @@ addEventListener('resize', hwxSync);
   s.checked = HWX.on;
   s.addEventListener('change', () => { HWX.on = s.checked; store.set('homeWx', HWX.on); hwxSync(); });
 }
-if (state.wx) homeWx(state.wx.code, state.wx.day);
+function wxShow() {
+  const w = state.wx;
+  $('#weather-i').innerHTML = wxIcon(w.code, w.day);
+  $('#weather-t').textContent = `${w.t}°`;
+  $('#weather').hidden = false;
+  homeWx(w.code, w.day);
+}
+if (state.wx) wxShow();

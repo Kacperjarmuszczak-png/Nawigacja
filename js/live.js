@@ -225,13 +225,14 @@ function liveHint() {
 $('#btn-live').addEventListener('click', (e) => {
   e.stopPropagation();
   const pop = $('#live-pop');
-  pop.hidden = !pop.hidden;
-  if (!pop.hidden) { renderLiveModes(); liveHint(); }
+  const show = pop.hidden;
+  if (show) { renderLiveModes(); liveHint(); }
+  capLiveToggle(show);
 });
 $('#lp-all').addEventListener('change', (e) => { setLiveOn(e.target.checked); liveHint(); });
 document.addEventListener('pointerdown', (e) => {
   const pop = $('#live-pop');
-  if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('#btn-live')) pop.hidden = true;
+  if (!pop.hidden && !pop.contains(e.target) && !e.target.closest('#btn-live')) capLiveToggle(false);
 });
 setLiveOn(LIVE.on);
 

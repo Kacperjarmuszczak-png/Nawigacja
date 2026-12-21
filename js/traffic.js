@@ -170,9 +170,7 @@ function setTraffic(on) {
 
 $('#btn-traffic').addEventListener('click', () => {
   if (!TT.key) {
-    toast('Dodaj darmowy klucz TomTom w ustawieniach, żeby widzieć korki i wypadki', 3800);
-    showSheet('#sheet-settings');
-    setTimeout(() => $('#set-tomtom').scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+    capTraffic();
     return;
   }
   setTraffic(!TT.on);
