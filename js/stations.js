@@ -319,7 +319,7 @@ async function dwDetail() {
 // pociąg z ekranu dworca jako odcinek podróży – dla widoku peronu, składu i biletów
 function dwLeg(x) {
   return {
-    mode: 'rail', line: x.line, lineName: x.lineName, agency: x.agency, tripId: x.tripId, cancelled: x.cancelled,
+    mode: 'rail', line: dwLabel(x) || x.line, lineName: x.lineName, agency: x.agency, tripId: x.tripId, cancelled: x.cancelled,
     start: x.time, sched: x.sched, track: x.track || (dwPlat(x).p ? `${dwPlat(x).p} t. ${dwPlat(x).t}` : dwPlat(x).t),
     headsign: x.head, from: { name: DW.stop.name, lat: DW.stop.lat, lon: DW.stop.lon }, to: { name: x.head },
   };

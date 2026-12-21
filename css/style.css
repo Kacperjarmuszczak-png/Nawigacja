@@ -1970,3 +1970,8 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .dw-pe { flex: none; font-size: 12.5px; color: #b4bac6; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .dw-train { animation: none; } }
 #dw .dw-x:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 2px; }
+.pv-top { flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; padding: 7px 18px; }
+.pv-top b { max-width: 100%; font-size: 15px; }
+.pv-top span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pv-tiles div small + b + small, .pv-tiles b + small { margin-top: 1px; }
+.pv-empty.small { font-size: 13px; color: #b4bac6; padding: 0; text-align: left; }

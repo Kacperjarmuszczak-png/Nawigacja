@@ -62,6 +62,22 @@ function pvRoute(l, w) {
 }
 const pvLetters = (g) => [...Array(g.nSec)].map((_, i) => g.letter(i * PV_SEC + 1)).sort();
 
+// numery sąsiednich torów i peronów wg układu dworca (ekran Dworce): sloty schematu nad i pod Twoim torem
+function pvNbr(l, p, t) {
+  const out = {};
+  if (typeof dwLayout !== 'function' || !DW.stop || !DW.rows.length || !t || tfBase(DW.stop.name) !== tfBase(l.from.name)) return out;
+  let it = dwLayout().items;
+  let i = it.findIndex((x) => x.k === 't' && x.ref === dwRef(t));
+  if (i < 0) return out;
+  if (it[i - 1] && it[i - 1].k === 'p' && (!p || it[i - 1].ref === dwRef(p))) { it = [...it].reverse(); i = it.length - 1 - i; }
+  if (!it[i + 1] || it[i + 1].k !== 'p') return out;
+  const put = (y, j, k) => { const x = it[j]; if (x && x.k === k) out[y] = x.ref; };
+  put(84, i - 1, 't'); put(52, i - 2, 'p'); put(40, i - 3, 't');
+  put(184, i + 2, 't'); put(228, i + 3, 't'); put(240, i + 4, 'p'); put(272, i + 5, 't');
+  if (out[52] && !out[84]) delete out[52];
+  return out;
+}
+
 // schemat: tory z szynami i podkładami, Twój peron, pociąg na Twoim torze
 function pvMap(l) {
   const { p, t } = pvPlat(l), ws = pvWagons(), mine = pvMine(l);
@@ -78,9 +94,19 @@ function pvMap(l) {
   s += x0(84, 128, 0, 22) + x0(184, 228, 368, 390) + x0(40, 84, 368, 390);
   if (t) s += `<rect x="334" y="120" width="${String(t).length > 2 ? 32 : 24}" height="16" rx="5" fill="#7a66f5"/><text x="${334 + (String(t).length > 2 ? 16 : 12)}" y="132" fill="#fff" font-size="10" font-weight="800" text-anchor="middle">${pvE(t)}</text>`;
   // pociąg: czoło po lewej, w kierunku jazdy
-  const n = ws.length || 8, gap = 3, avail = 290, ww = Math.max(10, Math.min(26, (avail - 30) / n - gap));
-  s += `<rect x="24" y="121" width="28" height="14" rx="6" fill="${ws.length ? '#6b7383' : '#3e4552'}"/>`;
-  for (let i = 0; i < n; i++) {
+  const n = ws.length || 1, gap = 3, avail = 290, ww = Math.max(10, Math.min(26, (avail - 30) / n - gap));
+  // sąsiednie tory i perony z prawdziwymi numerami (układ z ekranu Dworce, gdy jest)
+  const nb = pvNbr(l, p, t);
+  const tl = (y, r) => r ? `<rect x="338" y="${y - 8}" width="${r.length > 2 ? 28 : 20}" height="16" rx="5" fill="#2f3540"/><text x="${338 + (r.length > 2 ? 14 : 10)}" y="${y + 4}" fill="#9aa1ad" font-size="10" font-weight="800" text-anchor="middle">${pvE(r)}</text>` : '';
+  const pl = (y, r) => r ? `<text x="30" y="${y}" fill="#7d8493" font-size="8.5" font-weight="800">PERON ${pvE(r.toUpperCase())}</text>` : '';
+  s += tl(40, nb[40]) + tl(84, nb[84]) + tl(184, nb[184]) + tl(228, nb[228]) + tl(272, nb[272]) + pl(65, nb[52]) + pl(253, nb[240]);
+  if (!ws.length) {
+    // skład nieznany – zarys pociągu bez zmyślonych wagonów
+    s += `<rect x="24" y="121" width="250" height="14" rx="7" fill="#3e4552" stroke="#5a6272" stroke-width="1" stroke-dasharray="4 3"/>`
+      + `<text x="149" y="131" fill="#b4bac6" font-size="8.5" font-weight="700" text-anchor="middle">${PV.err === 'load' ? 'sprawdzam skład…' : 'pociąg · skład nieznany'}</text>`;
+  }
+  if (ws.length) s += `<rect x="24" y="121" width="28" height="14" rx="6" fill="#6b7383"/>`;
+  for (let i = 0; i < ws.length; i++) {
     const w = ws[i], x = 56 + i * (ww + gap), me = w && mine && pvNum(w) === mine;
     const fill = !w ? '#3e4552' : me ? '#7a66f5' : wagonKind(w).includes('c1') ? '#5d6a86' : '#4b5363';
     s += `<rect x="${x.toFixed(1)}" y="122" width="${ww.toFixed(1)}" height="12" rx="3" fill="${fill}"/>`;
@@ -114,7 +140,13 @@ function pvSheet(l) {
   const { p, t } = pvPlat(l);
   let body;
   if (!ws.length) {
-    body = `<div class="pv-empty">${PV.err === 'load' ? '<span class="spinner"></span> Pobieram skład z PKP PLK…' : pvE(PV.err || 'PKP PLK nie podaje składu dla tego kursu.')}</div>`;
+    const m = minsUntil(new Date(l.start));
+    const why = PV.err === 'load' ? '<span class="spinner"></span> Sprawdzam skład wagonów w PKP PLK…'
+      : /klucz|api ?key|401|403|notfound/i.test(PV.err) ? 'Skład wagonów chwilowo niedostępny – PKP PLK nie przyjmuje klucza pośrednika (Ustawienia).'
+      : pvE(PV.err || 'PKP PLK nie podaje składu tego pociągu.');
+    body = `<div class="pv-tiles t3"><div class="sec"><small>Peron</small><b>${pvE(p || '–')}</b></div><div class="sec"><small>Tor</small><b>${pvE(t || '–')}</b></div><div><small>Odjazd</small><b>${fmtClock(new Date(l.start))}</b>${m >= 0 && m < 90 ? `<small>${m <= 0 ? 'teraz' : 'za ' + m + ' min'}</small>` : ''}</div></div>
+      ${p || t ? `<div class="pv-route"><b>${p ? 'Idź na peron ' + pvE(p) : 'Tor ' + pvE(t)}</b><span>${p && t ? `czekaj przy torze ${pvE(t)} – pociąg do: ${pvE(tfBase(l.headsign || l.to.name))}` : 'sprawdź na tablicy przy wejściu na peron'}</span></div>` : ''}
+      <div class="pv-empty small">${why}</div>`;
   } else {
     const strip = ws.map((x, k) => `<button class="pv-w${pvNum(x) === mine ? ' me' : ''}${wagonKind(x).includes('c1') ? ' c1' : ''}" data-k="${k}" aria-pressed="${pvNum(x) === mine}"><b>${pvE(pvNum(x))}</b><small>${pvE(pvClass(x))}</small></button>`).join('');
     const tiles = w
@@ -129,7 +161,7 @@ function pvSheet(l) {
       ${tiles}
       ${w ? '' : '<div class="pv-leg"><span><i class="c1"></i>1 klasa</span><span><i></i>2 klasa</span><span><i class="me"></i>Twój wagon</span></div>'}`;
   }
-  const src = PV.demo ? 'przykładowy skład (symulacja)' : ws.length ? 'skład wg PKP PLK' : '';
+  const src = PV.demo ? 'przykładowy skład (symulacja)' : ws.length ? 'skład wg PKP PLK' : PV.err === 'load' ? '' : 'peron i tor wg rozkładu na żywo';
   return `<div class="pv-hd"><b>${w ? `Twój wagon: ${pvE(mine)}` : 'Widok peronu'}</b><span>${pvE([p ? 'peron ' + p : '', t ? 'tor ' + t : ''].filter(Boolean).join(' · '))}</span></div>
     ${body}
     ${src ? `<div class="pv-src">${pvE(src)}</div>` : ''}
@@ -139,7 +171,7 @@ function pvSheet(l) {
 function pvDraw() {
   const o = $('#pv'); if (!o || !PV.leg) return;
   const l = PV.leg;
-  o.querySelector('.pv-top').innerHTML = `<b>${pvE(tfBase(l.from.name))}</b><span>${pvE(l.line)} → ${pvE(tfBase(l.headsign || l.to.name))} · ${fmtClock(l.start)}</span>`;
+  o.querySelector('.pv-top').innerHTML = `<b>${pvE(l.from.name)}</b><span>${pvE(l.line)} → ${pvE(tfBase(l.headsign || l.to.name))} · ${fmtClock(new Date(l.start))}</span>`;
   o.querySelector('.pv-mapbox').innerHTML = pvMap(l);
   o.querySelector('.pv-sheet').innerHTML = pvSheet(l);
   const g = pvGeo(l), mw = pvWagons().find((w) => pvNum(w) === pvMine(l));
