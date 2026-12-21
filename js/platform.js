@@ -20,7 +20,7 @@ const PV_DEMO = {
 };
 
 function pvPlat(l) {
-  const f = PV.data && PV.data.from;
+  const f = PV.data && !PV.demo && PV.data.from; // przykładowy skład nie zmienia prawdziwego peronu
   if (f && (f.platform || f.track)) return { p: f.platform || '', t: f.track || '' };
   const m = String(l.track || '').match(/^\s*(\w+)\s*t\.\s*(\w+)/);
   if (m) return { p: m[1], t: m[2] };
