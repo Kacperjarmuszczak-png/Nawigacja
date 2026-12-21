@@ -346,10 +346,11 @@ async function fetchTransit(time) {
   // do galerii i z powrotem), albo którym dotrzesz nie szybciej niż pieszo – odpada
   const walkDir = direct.filter((i) => i.legs.every((l) => l.walk)).map((i) => i.end - i.start)[0];
   list = list.filter((it) => !itLoop(it, to) && !(walkDir && walkDir <= 45 * 60000 && walkDir <= it.end - it.start + 60000));
+  const walkBetter = !list.length && !!walkDir && walkDir <= 45 * 60000;
   if (isSettlement(to)) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
   else list = dedupeItins(list);
   list = bestItins(list);
-  return { list, direct };
+  return { list, direct, walkBetter };
 }
 
 // czy połączenie zatacza koło: wsiadasz w punkcie A, jedziesz ponad 1,2 km, a potem jesteś znów
@@ -376,10 +377,10 @@ async function planTransit() {
   showSheet('#sheet-transit');
   if (origin().approx) toast('Brak GPS — start ze środka mapy');
   try {
-    const { list, direct } = await fetchTransit(when);
+    const { list, direct, walkBetter } = await fetchTransit(when);
     if (req !== transitReq) return;
     lastItins = list.length ? list : direct;
-    renderTransitList(lastItins, !list.length && direct.length);
+    renderTransitList(lastItins, !list.length && direct.length, walkBetter);
     if (lastItins[0]) { setTransitOnMap(lastItins[0]); fitTrip(lastItins[0]); }
   } catch (e) {
     if (req !== transitReq) return;
@@ -441,7 +442,7 @@ function chainHtml(it) {
 
 const hasRide = (it) => it.legs.some((l) => !l.walk);
 
-function renderTransitList(list, walkOnly) {
+function renderTransitList(list, walkOnly, walkBetter) {
   const box = $('#tr-list');
   box.innerHTML = '';
   if (!list.length) {
@@ -457,14 +458,15 @@ function renderTransitList(list, walkOnly) {
     const w = list[0];
     const dist = w.legs.reduce((a, l) => a + (l.dist || 0), 0);
     const later = new Date((state.when || new Date()).getTime() + 3 * 3600000);
-    box.innerHTML = `<div class="note">Brak połączeń komunikacją do tego miejsca – możesz dojść pieszo.</div>
+    box.innerHTML = `<div class="note">${walkBetter ? `Najlepiej pieszo – ${Math.round(list[0].dur / 60)} min. Autobusy i tramwaje nie dowiozą Cię tu szybciej.` : 'Brak połączeń komunikacją do tego miejsca – możesz dojść pieszo.'}</div>
       <div class="walk-only">
         <div class="wo-top">${svgIcon('walk')}<b>${Math.round(w.dur / 60)} min pieszo</b><span>${fmtClock(w.start)} – ${fmtClock(w.end)}${dist ? ' · ' + fmtDist(dist).s : ''}</span></div>
-        <div class="ho-cap">Prowadź pieszo w aplikacji</div>
+        ${walkBetter ? '<button class="btn primary" id="tr-foot">Prowadź pieszo</button><div class="ho-cap">albo w innej aplikacji</div>' : '<div class="ho-cap">Prowadź pieszo w aplikacji</div>'}
         <div class="ho-row">${typeof HO_APPS !== 'undefined' ? HO_APPS.map((a) => `<button class="ho-btn" data-app="${a.k}">${hoIcon(a)}<b>${a.n}</b></button>`).join('') : ''}</div>
       </div>
-      <button class="btn secondary more" id="tr-later">Szukaj komunikacji od ${fmtClock(later)}</button>`;
-    $('#tr-later').addEventListener('click', () => { state.when = later; state.arriveBy = false; updatePlanner(); plan(); });
+      ${walkBetter ? '' : `<button class="btn secondary more" id="tr-later">Szukaj komunikacji od ${fmtClock(later)}</button>`}`;
+    $('#tr-foot')?.addEventListener('click', () => document.querySelector('[data-mode="foot"]')?.click());
+    $('#tr-later')?.addEventListener('click', () => { state.when = later; state.arriveBy = false; updatePlanner(); plan(); });
     box.querySelectorAll('.walk-only .ho-btn').forEach((b) => b.addEventListener('click', () => {
       if (state.dest) handoff(b.dataset.app, state.dest, 'foot', state.from || null);
     }));
