@@ -104,7 +104,6 @@ function pvMap(l) {
   const { p, t } = pvPlat(l), ws = pvWagons(), mine = pvMine(l);
   const tr = (y, hi, dim) => `<g opacity="${dim ? 0.45 : 1}"><line x1="0" y1="${y}" x2="390" y2="${y}" stroke="#2a2f39" stroke-width="11" stroke-dasharray="2 5"/>`
     + `<line x1="0" y1="${y - 3}" x2="390" y2="${y - 3}" stroke="${hi ? '#8f80ff' : '#4a5160'}" stroke-width="1.5"/><line x1="0" y1="${y + 3}" x2="390" y2="${y + 3}" stroke="${hi ? '#8f80ff' : '#4a5160'}" stroke-width="1.5"/></g>`;
-  const x0 = (y1, y2, xa, xb) => [-3, 3].map((dd) => `<line x1="${xa}" y1="${y1 + dd}" x2="${xb}" y2="${y2 + dd}" stroke="#4a5160" stroke-width="1.5" opacity=".6"/>`).join('');
   let s = '';
   // sąsiednie tory i perony (tło, bez numerów)
   s += tr(40, 0, 1) + tr(84, 0, 1) + `<rect x="22" y="52" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>`;
@@ -112,7 +111,6 @@ function pvMap(l) {
   s += `<rect x="22" y="140" width="346" height="38" rx="7" fill="#323a48" stroke="#7a66f5" stroke-width="2"/>`;
   s += `<text x="30" y="159" fill="#cfc8ff" font-size="9" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}</text>`;
   s += tr(184, 0, 0) + tr(228, 0, 1) + `<rect x="22" y="240" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>` + tr(272, 0, 1);
-  s += x0(84, 128, 0, 22) + x0(184, 228, 368, 390) + x0(40, 84, 368, 390);
   if (t) s += `<rect x="334" y="120" width="${String(t).length > 2 ? 32 : 24}" height="16" rx="5" fill="#7a66f5"/><text x="${334 + (String(t).length > 2 ? 16 : 12)}" y="132" fill="#fff" font-size="10" font-weight="800" text-anchor="middle">${pvE(t)}</text>`;
   // pociąg: czoło po lewej, w kierunku jazdy
   const n = ws.length || 1, gap = 3, avail = 290, ww = Math.max(10, Math.min(26, (avail - 30) / n - gap));

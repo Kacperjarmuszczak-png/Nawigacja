@@ -342,10 +342,30 @@ async function fetchTransit(time) {
     const walked = it.legs.reduce((a, l) => a + (l.walk ? l.dur : 0), 0);
     return ride > 0 && !(ride < 5 * 60 && walked > 15 * 60);
   });
+  // bez „kółek” i objazdów: połączenie, którym wracasz w to samo miejsce (np. autobus z przystanku przy PKP
+  // do galerii i z powrotem), albo którym dotrzesz nie szybciej niż pieszo – odpada
+  const walkDir = direct.filter((i) => i.legs.every((l) => l.walk)).map((i) => i.end - i.start)[0];
+  list = list.filter((it) => !itLoop(it, to) && !(walkDir && walkDir <= 45 * 60000 && walkDir <= it.end - it.start + 60000));
   if (isSettlement(to)) list = dedupeItins(list.map((it) => snapToStation(it, to, from)));
   else list = dedupeItins(list);
   list = bestItins(list);
   return { list, direct };
+}
+
+// czy połączenie zatacza koło: wsiadasz w punkcie A, jedziesz ponad 1,2 km, a potem jesteś znów
+// najwyżej 450 m od A (albo A leży już przy celu)
+function itLoop(it, dest) {
+  const rides = it.legs.filter((l) => !l.walk && l.from && l.to && l.from.lat != null && l.to.lat != null);
+  for (let k = 0; k < rides.length; k++) {
+    const a = rides[k].from;
+    let ride = 0;
+    for (let j = k; j < rides.length; j++) {
+      ride += haversine(rides[j].from, rides[j].to);
+      const q = j === rides.length - 1 && dest && dest.lat != null ? [rides[j].to, dest] : [rides[j].to];
+      if (ride > 1200 && q.some((x) => haversine(a, x) < 450)) return true;
+    }
+  }
+  return false;
 }
 
 async function planTransit() {

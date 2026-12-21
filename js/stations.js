@@ -330,6 +330,9 @@ function dwGo() {
   const g = dwGoTxt(dwPlat(x)), s = DW.stop;
   if (dwFar() && s.lat) {
     dwClose();
+    // trasa z przyjazdem na dworzec ok. 5 min przed odjazdem pociągu
+    const by = x.time.getTime() - 5 * 60000;
+    if (by > Date.now() + 10 * 60000) { state.when = new Date(by); state.arriveBy = true; }
     selectDest({ name: s.name, sub: g ? `Dworzec · ${dwLabel(x)} · ${g}` : 'Dworzec', lat: s.lat, lon: s.lon }, true);
     toast(`Trasa na dworzec. ${dwLabel(x)} odjeżdża o ${fmtClock(x.time)}${g ? ' z: ' + g : ''}`, 3500);
     return;
