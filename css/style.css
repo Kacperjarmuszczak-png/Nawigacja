@@ -1880,3 +1880,69 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .pv-at button { min-width: 40px; height: 36px; padding: 0 10px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.1); color: #f2f2f7; font: 800 14px -apple-system, system-ui, sans-serif; }
 .pv-at button.on { background: #7a66f5; color: #fff; }
 .pv-at button:active { transform: scale(0.95); }
+
+/* ---------------- Dworce (szklane karty) ---------------- */
+.board-entry.dw { margin-top: 10px; }
+.board-entry.dw .be-ic { background: linear-gradient(160deg, #9a8bff, #6a55f0); }
+.dw-link { display: flex; align-items: center; gap: 8px; width: calc(100% - 32px); margin: 0 16px 10px; padding: 10px 14px; border: 0; border-radius: 14px; background: rgba(122, 102, 245, 0.18); color: inherit; font: inherit; text-align: left; box-shadow: inset 0 0 0 1px rgba(122, 102, 245, 0.45); }
+.dw-link span:first-child { font-weight: 700; }
+.dw-link small { flex: 1; color: var(--muted); }
+.dw-link .chev { font-size: 20px; color: var(--muted); }
+#dw { position: fixed; inset: 0; z-index: 58; display: flex; flex-direction: column; background: #161a21; color: #f2f2f7; color-scheme: dark; font-family: -apple-system, system-ui, sans-serif; animation: pvIn 0.32s cubic-bezier(0.2, 0.9, 0.3, 1); }
+#dw.out { animation: pvOut 0.22s ease-in forwards; }
+#dw svg { fill: none; }
+.dw-hd { padding: max(14px, env(safe-area-inset-top)) 18px 4px; display: flex; flex-direction: column; gap: 12px; }
+.dw-r1 { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
+.dw-meta { font-size: 12px; font-weight: 600; color: #b4bac6; }
+.dw-x { width: 44px; height: 44px; flex: none; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); display: grid; place-items: center; }
+.dw-name { margin: -10px 0 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.dw-q { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.09); color: #b4bac6; }
+.dw-q input { flex: 1; min-width: 0; border: 0; background: none; color: #f2f2f7; font: 600 16px -apple-system, system-ui, sans-serif; outline: none; }
+.dw-q input::-webkit-search-cancel-button { display: none; }
+.dw-clr { width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 13px; }
+.dw-bar { display: flex; align-items: center; gap: 6px; }
+.dw-kind { display: flex; gap: 6px; }
+.dw-kind button, .dw-when, .dw-now, .dw-chip { height: 36px; padding: 0 13px; border: 0; border-radius: 11px; background: rgba(255, 255, 255, 0.09); color: #f2f2f7; font: 700 14px -apple-system, system-ui, sans-serif; }
+.dw-kind button.on { background: #7a66f5; color: #fff; }
+.dw-sp { flex: 1; }
+.dw-when { position: relative; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; }
+.dw-when input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; border: 0; }
+.dw-now { width: 36px; padding: 0; }
+.dw-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 10px 16px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+#dw.has-go .dw-list { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+.dw-card { padding: 12px 8px 6px; border-radius: 22px; background: rgba(56, 64, 78, 0.55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); flex: none; }
+.dw-card.on { background: rgba(122, 102, 245, 0.22); box-shadow: inset 0 0 0 2px #7a66f5; }
+.dw-ch { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 0 6px 6px; }
+.dw-ch b { font-size: 16px; font-weight: 800; }
+.dw-ch small { font-size: 12px; color: #b4bac6; font-weight: 600; }
+.dw-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 6px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; text-align: left; }
+.dw-row:active { background: rgba(255, 255, 255, 0.06); }
+.dw-row.on { background: rgba(122, 102, 245, 0.28); }
+.dw-row.cx .dw-t b, .dw-row.cx .dw-h b { text-decoration: line-through; opacity: 0.6; }
+.dw-tb { flex: none; display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 5px; border-radius: 9px; background: #2f3540; color: #c7ccd6; font-size: 14px; font-weight: 800; box-sizing: border-box; }
+.dw-tb.on { background: #7a66f5; color: #fff; }
+.dw-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dw-t b { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dw-t small { font-size: 12.5px; color: #b4bac6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dw-no { color: #e4e0ff; font-weight: 700; }
+.dw-h { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.dw-h b { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dw-h small { font-size: 11.5px; color: #b4bac6; white-space: nowrap; }
+.dw-h em, .dw-t em { font-style: normal; font-weight: 700; }
+.dw-ok { color: #30d158; } .dw-warn { color: #ffcc00 !important; } .dw-bad { color: #ff6b61 !important; } .dw-plan { color: #b4bac6; }
+.dw-det { padding: 4px 6px 10px 46px; display: flex; flex-direction: column; gap: 10px; }
+.dw-stops { line-height: 1.45; color: #c7ccd6; }
+.dw-stops i { font-style: normal; color: #b4bac6; font-variant-numeric: tabular-nums; }
+.dw-sl { font-weight: 700; color: #f2f2f7; }
+.dw-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dw-acts .ticket-row { margin: 0; }
+.dw-chip { background: rgba(122, 102, 245, 0.3); }
+.dw-more { width: 100%; height: 40px; border: 0; background: none; color: #cfc8ff; font: 700 13.5px -apple-system, system-ui, sans-serif; }
+.dw-empty { padding: 40px 12px; text-align: center; color: #b4bac6; line-height: 1.6; }
+.dw-empty.small { padding: 8px; font-size: 13px; }
+.dw-empty .dw-chip { margin-top: 10px; }
+.dw-src { padding: 6px 6px 0; font-size: 11.5px; color: #8e95a3; text-align: center; }
+.dw-go { position: absolute; left: 16px; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); height: 56px; border: 0; border-radius: 18px; background: #7a66f5; color: #fff; font: 800 16px -apple-system, system-ui, sans-serif; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); padding: 0 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: pvIn 0.25s ease-out; }
+@media (prefers-reduced-motion: reduce) { #dw, #dw.out, .dw-go { animation: none; } }
+#dw .btn.ticket.alt { background: rgba(255, 255, 255, 0.14); color: #f2f2f7; }
+#dw .dw-x:focus:not(:focus-visible) { outline: none; }
