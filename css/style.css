@@ -1869,3 +1869,7 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .pv-ok { height: 52px; border: 0; border-radius: 18px; background: #7a66f5; color: #fff; font: 700 16px -apple-system, system-ui, sans-serif; }
 .pv-ok:active, .pv-w:active, .pv-x:active { transform: scale(0.96); }
 @media (prefers-reduced-motion: reduce) { #pv, #pv.out { animation: none; } }
+.pv-tiles.t3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pv-tiles .sec { background: rgba(122, 102, 245, 0.28); }
+.pv-sec-n { font-size: 12px; line-height: 1.4; color: #b4bac6; }
+.pv-flip { margin-left: 4px; padding: 0; border: 0; background: none; color: #cfc8ff; font: 700 12px -apple-system, system-ui, sans-serif; text-decoration: underline; text-underline-offset: 2px; min-height: 24px; }

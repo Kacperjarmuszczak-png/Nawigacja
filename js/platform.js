@@ -33,6 +33,22 @@ function pvClass(w) {
   return k.includes('c1') ? '1 kl.' : k.includes('sleep') ? 'sypialny' : k.includes('rest') && !/2\s*\.?\s*kl/i.test(w.typeName || '') ? 'bar' : '2 kl.';
 }
 
+// sektory – szacunek: czoło pociągu staje przy końcu peronu, litery co ~60 m od strony czoła
+// (lub odwrotnie, jeśli tak ustawisz). PKP PLK nie podaje sektorów ani punktów zatrzymania.
+const PV_SEC = 60, PV_LOCO = 19, PV_WL = 26.4;
+const pvFlipKey = (l) => 'pvFlip:' + l.from.name;
+function pvGeo(l) {
+  const ws = pvWagons(), n = ws.length;
+  if (!n) return null;
+  const c = PV.data.composition, wl = c.length > n * 12 ? Math.min(30, Math.max(15, (c.length - PV_LOCO) / n)) : PV_WL;
+  const total = PV_LOCO + n * wl, nSec = Math.min(8, Math.max(2, Math.ceil(total / PV_SEC)));
+  const flip = !!store.get(pvFlipKey(l), false);
+  const letter = (m) => { let i = Math.min(nSec - 1, Math.floor(m / PV_SEC)); if (flip) i = nSec - 1 - i; return 'ABCDEFGH'[i]; };
+  const mid = (w) => PV_LOCO + ((w.order || 1) - 1) * wl + wl / 2;
+  return { wl, total, nSec, flip, letter, sec: (w) => letter(mid(w)), mid };
+}
+const pvSecKey = (l) => pvKey(l) + '|s';
+
 // schemat: tory z szynami i podkładami, Twój peron, pociąg na Twoim torze
 function pvMap(l) {
   const { p, t } = pvPlat(l), ws = pvWagons(), mine = pvMine(l);
@@ -44,7 +60,7 @@ function pvMap(l) {
   s += tr(40, 0, 1) + tr(84, 0, 1) + `<rect x="22" y="52" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>`;
   s += tr(128, 1, 0);
   s += `<rect x="22" y="140" width="346" height="32" rx="7" fill="#323a48" stroke="#7a66f5" stroke-width="2"/>`;
-  s += `<text x="30" y="161" fill="#cfc8ff" font-size="12" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}</text>`;
+  s += `<text x="30" y="153" fill="#cfc8ff" font-size="9" font-weight="800">${p ? 'PERON ' + pvE(p) : 'TWÓJ PERON'}</text>`;
   s += tr(184, 0, 0) + tr(228, 0, 1) + `<rect x="22" y="240" width="346" height="20" rx="5" fill="#252a33" opacity=".7"/>` + tr(272, 0, 1);
   s += x0(84, 128, 0, 22) + x0(184, 228, 368, 390) + x0(40, 84, 368, 390);
   if (t) s += `<rect x="334" y="120" width="${String(t).length > 2 ? 32 : 24}" height="16" rx="5" fill="#7a66f5"/><text x="${334 + (String(t).length > 2 ? 16 : 12)}" y="132" fill="#fff" font-size="10" font-weight="800" text-anchor="middle">${pvE(t)}</text>`;
@@ -56,6 +72,16 @@ function pvMap(l) {
     const fill = !w ? '#3e4552' : me ? '#7a66f5' : wagonKind(w).includes('c1') ? '#5d6a86' : '#4b5363';
     s += `<rect x="${x.toFixed(1)}" y="122" width="${ww.toFixed(1)}" height="12" rx="3" fill="${fill}"/>`;
     if (me) s += `<text x="${(x + ww / 2).toFixed(1)}" y="116" fill="#cfc8ff" font-size="10" font-weight="800" text-anchor="middle">${pvE(mine)}</text><circle cx="${(x + ww / 2).toFixed(1)}" cy="138" r="4" fill="#fff"/>`;
+  }
+  const g = pvGeo(l);
+  if (g) {
+    const x1 = 24, x2 = 56 + n * (ww + gap) - gap, k = (x2 - x1) / g.total, mw = ws.find((w) => pvNum(w) === mine), ms = mw ? g.sec(mw) : '';
+    for (let i = 0; i < g.nSec; i++) {
+      const a = x1 + i * PV_SEC * k, b = Math.min(x2, x1 + (i + 1) * PV_SEC * k), cx = (a + b) / 2, L = g.letter(i * PV_SEC + 1);
+      if (i) s += `<line x1="${a.toFixed(1)}" y1="157" x2="${a.toFixed(1)}" y2="171" stroke="#5a6272" stroke-width="1.5"/>`;
+      if (L === ms) s += `<rect x="${(cx - 9).toFixed(1)}" y="157" width="18" height="14" rx="4" fill="#7a66f5"/>`;
+      s += `<text x="${cx.toFixed(1)}" y="168" fill="${L === ms ? '#fff' : '#b4bac6'}" font-size="10" font-weight="800" text-anchor="middle">${L}</text>`;
+    }
   }
   const head = tfBase(l.headsign || l.to.name);
   s += `<text x="24" y="108" fill="#9aa3b2" font-size="10" font-weight="700">← kierunek jazdy: ${pvE(head)}</text>`;
@@ -71,7 +97,8 @@ function pvSheet(l) {
   } else {
     const strip = ws.map((x, k) => `<button class="pv-w${pvNum(x) === mine ? ' me' : ''}${wagonKind(x).includes('c1') ? ' c1' : ''}" data-k="${k}" aria-pressed="${pvNum(x) === mine}"><b>${pvE(pvNum(x))}</b><small>${pvE(pvClass(x))}</small></button>`).join('');
     const tiles = w
-      ? `<div class="pv-tiles"><div><small>Od czoła</small><b>${w.order}. wagon</b></div><div><small>Klasa</small><b>${pvE(pvClass(w))}</b></div></div>`
+      ? `<div class="pv-tiles t3"><div class="sec"><small>Sektor</small><b>≈ ${pvE(pvGeo(l).sec(w))}</b></div><div><small>Od czoła</small><b>${w.order}. wagon</b></div><div><small>Klasa</small><b>${pvE(pvClass(w))}</b></div></div>
+        <div class="pv-sec-n">Sektor szacunkowo: zakładam, że czoło pociągu staje przy końcu peronu${pvGeo(l).flip ? ', a sektor A jest od strony końca składu' : ', a sektor A jest od strony czoła'}. Sprawdź litery na tablicach peronu. <button class="pv-flip" data-pv="flip">Litery są odwrotnie</button></div>`
         + (w.destination && w.destination !== l.to.name ? `<div class="pv-note">Ten wagon jedzie do: ${pvE(w.destination)}</div>` : '')
         + (w.services && w.services.length ? `<div class="pv-note muted">${w.services.map(pvE).join(' · ')}</div>` : '')
       : `<div class="pv-hint">Dotknij swojego wagonu – numer jest na bilecie.</div>`;
@@ -92,6 +119,8 @@ function pvDraw() {
   o.querySelector('.pv-top').innerHTML = `<b>${pvE(tfBase(l.from.name))}</b><span>${pvE(l.line)} → ${pvE(tfBase(l.headsign || l.to.name))} · ${fmtClock(l.start)}</span>`;
   o.querySelector('.pv-mapbox').innerHTML = pvMap(l);
   o.querySelector('.pv-sheet').innerHTML = pvSheet(l);
+  const g = pvGeo(l), mw = pvWagons().find((w) => pvNum(w) === pvMine(l));
+  store.set(pvSecKey(l), g && mw ? g.sec(mw) : '');
   const me = o.querySelector('.pv-w.me');
   if (me) me.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
@@ -121,6 +150,7 @@ function pvOpen(l) {
     o.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.pv === 'close') return pvClose();
+      if (b.dataset.pv === 'flip' && PV.leg) { const k = pvFlipKey(PV.leg); store.set(k, !store.get(k, false)); pvDraw(); TF.key = ''; tfRender(); return; }
       if (b.classList.contains('pv-w') && PV.leg) {
         const w = pvWagons()[+b.dataset.k]; if (!w) return;
         const k = pvKey(PV.leg), same = store.get(k, '') === pvNum(w);
@@ -151,7 +181,7 @@ tfCard = function (ph, d, t) {
   if ((ph.kind !== 'walk' && ph.kind !== 'wait') || !ph.leg || ph.leg.mode !== 'rail') return h;
   if (ph.kind === 'walk' && ph.board.at - d > 1500) return h;
   const mine = pvMine(ph.leg);
-  return h + `<button class="pv-open" data-a="pv"><span class="pv-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#cfc8ff" stroke-width="2" stroke-linecap="round"><path d="M3 8h18M3 16h18"/><rect x="5" y="10" width="14" height="4" rx="1.5"/></svg></span><span>Widok peronu</span><small>${mine ? 'wagon ' + pvE(mine) : 'wybierz wagon'}</small></button>`;
+  return h + `<button class="pv-open" data-a="pv"><span class="pv-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#cfc8ff" stroke-width="2" stroke-linecap="round"><path d="M3 8h18M3 16h18"/><rect x="5" y="10" width="14" height="4" rx="1.5"/></svg></span><span>Widok peronu</span><small>${mine ? 'wagon ' + pvE(mine) + (store.get(pvSecKey(ph.leg), '') ? ' · sektor ≈ ' + pvE(store.get(pvSecKey(ph.leg), '')) : '') : 'wybierz wagon'}</small></button>`;
 };
 $('#trk').addEventListener('click', (e) => {
   const b = e.target.closest('#tf button[data-a="pv"]');
