@@ -151,20 +151,15 @@ function dwOsmLayout(d, s) {
     else if (t.railway === 'rail') add(trk, dwRef(t['railway:track_ref']), proj(p, 180));
     else if (t.railway === 'platform_edge') add(trk, dwRef(t.ref || t['railway:track_ref']), proj(p, 350));
   });
+  // tylko położenia (m w poprzek stacji) – o kolejności decyduje dwLayout po sprawdzeniu z rozkładem
   const med = (a) => { a = [...a].sort((x, y) => x - y); return a[a.length >> 1]; };
-  const P = [...plat].map(([ref, v]) => ({ k: 'p', ref, s: v.reduce((a, b) => a + b, 0) / v.length }));
-  if (!P.length) return null;
-  const lo = Math.min(...P.map((x) => x.s)) - 9, hi = Math.max(...P.map((x) => x.s)) + 9;
-  const T = [...trk].map(([ref, v]) => ({ k: 't', ref, s: med(v) })).filter((x) => x.s >= lo && x.s <= hi);
-  let items = [...P, ...T].sort((a, b) => a.s - b.s);
-  const ps = items.filter((x) => x.k === 'p');
-  if (ps.length > 1 && dwNum(ps[0].ref, ps[ps.length - 1].ref) > 0) items.reverse();
-  return items.map(({ k, ref }) => ({ k, ref }));
+  const pos = (m) => Object.fromEntries([...m].map(([ref, v]) => [ref, med(v)]));
+  return { p: pos(plat), t: pos(trk) };
 }
 
 async function dwFetchOsm(s) {
   if (!s.lat || DW_OSM.has(s.id)) return;
-  const saved = store.get('dwLay:' + s.id, null);
+  const saved = store.get('dwLay2:' + s.id, null);
   if (saved && Date.now() - saved.t < 30 * 864e5) { DW_OSM.set(s.id, saved.v); return; }
   DW_OSM.set(s.id, null);
   const d = 320 / 111320, dl = d / Math.cos(s.lat * Math.PI / 180);
@@ -175,7 +170,7 @@ async function dwFetchOsm(s) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const v = dwOsmLayout(await r.json(), s);
     DW_OSM.set(s.id, v);
-    store.set('dwLay:' + s.id, { t: Date.now(), v });
+    store.set('dwLay2:' + s.id, { t: Date.now(), v });
     if (DW.stop === s) dwRender();
   } catch { setTimeout(() => DW_OSM.delete(s.id), 120000); }
 }
@@ -188,31 +183,42 @@ function dwPairs(rows = DW.rows) {
   [...c].forEach(([k, n]) => { const [p, t] = k.split('|'); const b = best.get(t); if (!b || n > b.n) best.set(t, { p, n }); });
   return [...best].map(([t, b]) => ({ p: b.p, t }));
 }
+// Pokazujemy tylko perony i tory, z których odjeżdżają pociągi (rozkład na żywo). OpenStreetMap ustala kolejność
+// peronów i stronę toru tylko wtedy, gdy zgadza się z rozkładem: każdy tor leży tuż przy swoim peronie.
 function dwLayout(rows = DW.rows, stop = DW.stop) {
-  const pairs = dwPairs(rows), livP = new Set(pairs.map((x) => dwRef(x.p)).filter(Boolean));
-  const osm = DW_OSM.get(stop.id);
-  if (osm && osm.length) {
-    const op = new Set(osm.filter((x) => x.k === 'p').map((x) => x.ref));
-    const hit = [...livP].filter((p) => op.has(p)).length;
-    if (!livP.size || hit >= Math.ceil(livP.size / 2)) {
-      const items = osm.map((x) => ({ ...x }));
-      const ot = new Set(items.filter((x) => x.k === 't').map((x) => x.ref));
-      pairs.filter((x) => !ot.has(dwRef(x.t))).forEach((x) => { // tor z rozkładu, którego nie ma w OSM – przy jego peronie
-        const i = items.findIndex((y) => y.k === 'p' && y.ref === dwRef(x.p));
-        items.splice(i < 0 ? items.length : i + 1, 0, { k: 't', ref: dwRef(x.t) });
-      });
-      return { items, src: 'osm' };
-    }
-  }
+  const pairs = dwPairs(rows).map((x) => ({ p: dwRef(x.p), t: dwRef(x.t) })).filter((x) => x.t);
   const byP = new Map();
-  pairs.forEach((x) => { const p = dwRef(x.p); if (!byP.has(p)) byP.set(p, []); byP.get(p).push(dwRef(x.t)); });
+  pairs.forEach((x) => { if (!byP.has(x.p)) byP.set(x.p, []); byP.get(x.p).push(x.t); });
+  const plats = [...byP.keys()].filter(Boolean);
+  const osm = DW_OSM.get(stop.id);
+  let ok = false;
+  if (osm && osm.p && plats.length && plats.every((p) => osm.p[p] != null)) {
+    const chk = pairs.filter((x) => x.p && osm.t[x.t] != null);
+    const good = chk.filter((x) => Math.abs(osm.t[x.t] - osm.p[x.p]) <= 14).length;
+    ok = chk.length >= Math.min(2, pairs.length) && good === chk.length;
+    // perony nie mogą się nakładać (każdy w innym miejscu w poprzek stacji)
+    const ss = plats.map((p) => osm.p[p]).sort((a, b) => a - b);
+    for (let i = 1; i < ss.length; i++) if (ss[i] - ss[i - 1] < 6) ok = false;
+  }
   const items = [];
-  [...byP.keys()].sort((a, b) => (a === '') - (b === '') || dwNum(a, b)).forEach((p) => {
-    const ts = byP.get(p).sort(dwNum);
-    if (!p) { ts.forEach((t) => items.push({ k: 't', ref: t })); return; }
-    items.push({ k: 't', ref: ts[0] }, { k: 'p', ref: p }, ...ts.slice(1).map((t) => ({ k: 't', ref: t })));
-  });
-  return { items, src: 'live' };
+  if (ok) {
+    const order = [...plats].sort((a, b) => osm.p[a] - osm.p[b]);
+    if (order.length > 1 && dwNum(order[0], order[order.length - 1]) > 0) order.reverse();
+    const dir = order.length > 1 && osm.p[order[0]] > osm.p[order[order.length - 1]] ? -1 : 1;
+    order.forEach((p) => {
+      const ts = byP.get(p), at = (t) => (osm.t[t] != null ? (osm.t[t] - osm.p[p]) * dir : null);
+      const before = ts.filter((t) => at(t) != null && at(t) < 0).sort((a, b) => at(a) - at(b));
+      const after = ts.filter((t) => !before.includes(t)).sort((a, b) => (at(a) ?? 99) - (at(b) ?? 99));
+      items.push(...before.map((t) => ({ k: 't', ref: t })), { k: 'p', ref: p }, ...after.map((t) => ({ k: 't', ref: t })));
+    });
+  } else {
+    plats.sort(dwNum).forEach((p) => {
+      const ts = byP.get(p).sort(dwNum);
+      items.push({ k: 't', ref: ts[0] }, { k: 'p', ref: p }, ...ts.slice(1).map((t) => ({ k: 't', ref: t })));
+    });
+  }
+  (byP.get('') || []).sort(dwNum).forEach((t) => items.push({ k: 't', ref: t })); // tory bez znanego peronu
+  return { items, src: ok ? 'osm' : 'live' };
 }
 
 /* ---------------- Widok: schemat + szuflada ---------------- */
