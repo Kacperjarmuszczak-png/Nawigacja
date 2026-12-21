@@ -101,6 +101,9 @@ function renderIsland() {
   const f = getFavs();
   const svg = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`;
   const fav = (key, label, icon, cls, p) => box.appendChild(islandChip(label, icon, cls, () => (p ? selectDest(p, false) : openPicker('fav:' + key))));
+  // najpierw funkcje – zawsze widoczne bez przewijania, potem ulubione
+  box.appendChild(islandChip('Sklepy', svg('<path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/>'), 'tool shops', () => $('#home-shops-btn').click()));
+  box.appendChild(islandChip('Odjazdy', svg('<rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5"/>'), 'tool board', () => $('#home-boards-btn').click()));
   if (f.home) fav('home', 'Dom', svg(FAV_ICONS.home), 'home', f.home);
   if (f.work) fav('work', 'Praca', svg(FAV_ICONS.work), 'work', f.work);
   f.extra.forEach((p, i) => {
@@ -109,8 +112,6 @@ function renderIsland() {
     fav('x' + i, n, `<b>${escapeHtml((n.match(/[\p{L}\d]/u) || ['★'])[0].toUpperCase())}</b>`, 'extra c' + (favHue(p.name) % 5), p);
   });
   if (!f.home) fav('home', 'Dom', svg(FAV_ICONS.home), 'home add', null);
-  box.appendChild(islandChip('Odjazdy', svg('<rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5"/>'), 'tool board', () => $('#home-boards-btn').click()));
-  box.appendChild(islandChip('Sklepy', svg('<path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/>'), 'tool shops', () => $('#home-shops-btn').click()));
   box.appendChild(islandChip('Więcej', svg('<circle cx="6" cy="12" r="1.6" class="fill"/><circle cx="12" cy="12" r="1.6" class="fill"/><circle cx="18" cy="12" r="1.6" class="fill"/>'), 'tool more', () => { HOME.mini = false; homeRefresh(); }));
 }
 
@@ -142,7 +143,7 @@ new MutationObserver(homeRefresh).observe($('#resume'), { attributes: true, attr
 
 // pogoda z lewego górnego rogu przenosi się do wyspy
 new MutationObserver(() => {
-  $('#ti-wx-i').textContent = $('#weather-i').textContent;
+  $('#ti-wx-i').innerHTML = $('#weather-i').innerHTML;
   $('#ti-wx-t').textContent = $('#weather-t').textContent;
   $('#ti-wx').hidden = $('#weather').hidden;
 }).observe($('#weather'), { attributes: true, childList: true, subtree: true, characterData: true });

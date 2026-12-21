@@ -61,7 +61,7 @@ function nwxApply() {
   let kind = nwxKind(c.weather_code, c.precipitation || 0, c.snowfall || 0);
   if (kind === 'cloud' && c.visibility != null && c.visibility < 1500) kind = 'fog';
   nwxSet(kind, nwxIntensity(kind, c.weather_code, c.precipitation || 0));
-  $('#nav-wx-i').textContent = weatherEmoji(c.weather_code, c.is_day);
+  $('#nav-wx-i').innerHTML = wxIcon(c.weather_code, c.is_day);
   $('#nav-wx-t').textContent = `${Math.round(c.temperature_2m)}°`;
   const wind = Math.round(c.wind_speed_10m || 0);
   const icy = c.temperature_2m <= 2 && ['rain', 'snow', 'fog'].includes(kind);

@@ -875,7 +875,7 @@ function weatherEmoji(code, day) {
   if (code === 0) return day ? '☀️' : '🌙';
   if (code <= 2) return day ? '🌤️' : '☁️';
   if (code === 3) return '☁️';
-  if (code === 45 || code === 48) return '🌫️';
+  if (code === 45 || code === 48) return '☁️'; // emoji mgły to na iPhonie kwadratowy obrazek
   if (code >= 51 && code <= 57) return '🌦️';
   if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return '🌧️';
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return '🌨️';
@@ -891,7 +891,9 @@ async function updateWeather() {
     const d = await (await fetch('https://api.open-meteo.com/v1/forecast?' + p)).json();
     const c = d.current;
     if (!c) return;
-    $('#weather-i').textContent = weatherEmoji(c.weather_code, c.is_day);
+    state.wx = { code: c.weather_code, day: c.is_day };
+    $('#weather-i').innerHTML = wxIcon(c.weather_code, c.is_day);
+    homeWx(c.weather_code, c.is_day);
     $('#weather-t').textContent = `${Math.round(c.temperature_2m)}°`;
     $('#weather').hidden = false;
   } catch { weatherAt = 0; }

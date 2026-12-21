@@ -1984,3 +1984,35 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .pv-warn.soon { animation: pvWarn 1s ease-in-out infinite; }
 @keyframes pvWarn { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .pv-warn.soon { animation: none; } }
+
+/* ---------- Góra ekranu startowego: osobne przyciski zamiast jednej dużej wyspy ---------- */
+.top-island.tis-glass { padding: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; pointer-events: none; }
+.tis-glass .ti-row { gap: 7px; }
+.tis-glass :is(.ti-search, .ti-wx, .ti-btn, .ti-chip) { pointer-events: auto; background: var(--glass); color: var(--text);
+  -webkit-backdrop-filter: blur(40px) saturate(190%); backdrop-filter: blur(40px) saturate(190%); box-shadow: var(--glass-edge), 0 6px 18px rgba(0, 0, 0, 0.22); }
+.tis-glass .ti-search svg { color: inherit; opacity: 0.8; }
+.tis-glass .ti-search span { opacity: 0.75; }
+.tis-glass .ti-wx { padding: 0 12px 0 9px; border-radius: 22px; font-size: 16px; }
+.tis-glass .ti-wx[hidden] { display: none; }
+/* rząd przewija się od krawędzi do krawędzi; zapas w pionie, żeby nie ucinać cieni */
+.tis-glass .ti-chips { gap: 7px; margin: -4px -10px 0; padding: 12px 10px 24px; }
+.tis-glass .ti-chips > .ti-chip { pointer-events: auto; }
+.tis-glass .ti-chip { gap: 6px; padding: 0 11px 0 4px; }
+.tis-glass .ti-chip.dw .ti-ic { background: linear-gradient(180deg, #9d8cff, #7a66f5); color: #fff; }
+
+/* Pogoda na ekranie startowym: animacja od góry ekranu i ikona w kapsułce */
+#home-fx { position: fixed; top: 0; left: 0; width: 100%; height: calc(var(--safe-t) + 280px); z-index: 5; pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000 45%, transparent); mask-image: linear-gradient(#000 45%, transparent); }
+#home-fx[hidden] { display: none; }
+.wx-ic { stroke: none; width: 24px; height: 24px; display: block; }
+#weather-i .wx-ic { width: 28px; height: 28px; }
+.tis-glass .ti-wx { gap: 5px; animation: wxDrop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
+@keyframes wxDrop { from { opacity: 0; transform: translateY(-60px); } }
+.wi-sun { animation: wiSpin 24s linear infinite; }
+.wi-drop { animation: wiDrop 1.3s ease-in infinite; }
+.wi-fog path { animation: wiFog 3.4s ease-in-out infinite alternate; }
+.wi-fog path + path { animation-direction: alternate-reverse; }
+@keyframes wiSpin { to { transform: rotate(360deg); } }
+@keyframes wiDrop { 0% { opacity: 0; transform: translateY(-2px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(2px); } }
+@keyframes wiFog { from { transform: translateX(-1.2px); } to { transform: translateX(1.2px); } }
+@media (prefers-reduced-motion: reduce) { .wi-sun, .wi-drop, .wi-fog path, .tis-glass .ti-wx { animation: none; } }
