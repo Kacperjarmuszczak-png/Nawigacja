@@ -1975,3 +1975,9 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .pv-top span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .pv-tiles div small + b + small, .pv-tiles b + small { margin-top: 1px; }
 .pv-empty.small { font-size: 13px; color: #b4bac6; padding: 0; text-align: left; }
+/* widok peronu – styl „jasny dzień” w wersji ciemnej: schemat u góry, karta wagonu pod nim */
+.pv-mapbox { align-items: flex-start; padding-top: calc(env(safe-area-inset-top) + 76px); }
+.pv-route { flex-direction: column; align-items: flex-start; gap: 2px; }
+.pv-route b { font-size: 22px; }
+.pv-route span { font-size: 14.5px; color: #d6dae2; }
+.pv-x:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.35); outline-offset: 2px; }

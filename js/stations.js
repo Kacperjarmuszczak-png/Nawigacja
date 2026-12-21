@@ -181,16 +181,16 @@ async function dwFetchOsm(s) {
 }
 
 // pary peron–tor z rozkładu (najczęstszy peron dla toru)
-function dwPairs() {
+function dwPairs(rows = DW.rows) {
   const c = new Map();
-  DW.rows.forEach((x) => { const pl = dwPlat(x); if (!pl.t) return; const k = pl.p + '|' + pl.t; c.set(k, (c.get(k) || 0) + 1); });
+  rows.forEach((x) => { const pl = dwPlat(x); if (!pl.t) return; const k = pl.p + '|' + pl.t; c.set(k, (c.get(k) || 0) + 1); });
   const best = new Map();
   [...c].forEach(([k, n]) => { const [p, t] = k.split('|'); const b = best.get(t); if (!b || n > b.n) best.set(t, { p, n }); });
   return [...best].map(([t, b]) => ({ p: b.p, t }));
 }
-function dwLayout() {
-  const pairs = dwPairs(), livP = new Set(pairs.map((x) => dwRef(x.p)).filter(Boolean));
-  const osm = DW_OSM.get(DW.stop.id);
+function dwLayout(rows = DW.rows, stop = DW.stop) {
+  const pairs = dwPairs(rows), livP = new Set(pairs.map((x) => dwRef(x.p)).filter(Boolean));
+  const osm = DW_OSM.get(stop.id);
   if (osm && osm.length) {
     const op = new Set(osm.filter((x) => x.k === 'p').map((x) => x.ref));
     const hit = [...livP].filter((p) => op.has(p)).length;
