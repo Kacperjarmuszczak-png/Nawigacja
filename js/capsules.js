@@ -1,14 +1,16 @@
-/* Kapsułki ekranu startowego: okna wyrastają z dotkniętej kapsułki i wracają do niej przy zamknięciu
-   (jak aplikacje na iPhonie). Animowane są tylko transform, clip-path i opacity, bez przeliczania układu. */
+/* Kapsułki ekranu startowego: okna wyrastają z dotkniętej kapsułki i wracają do niej przy zamknięciu.
+   Zasady, bez których na iPhonie wszystko migocze:
+   - szkło (backdrop-filter) nigdy nie dostaje opacity – inaczej traci rozmycie i prześwituje mapa;
+     gaśnie i pojawia się tylko treść okna,
+   - na czas okna kapsułka znika, a jej ikonę pokazuje osobna warstwa, więc napisy nie nakładają się na siebie,
+   - reszta ekranu głównego zostaje na miejscu. */
 
 const CAP = { tap: null, from: {}, pop: null };
 const CAP_SRC = '#ti-search, #ti-settings, #ti-wx, .ti-chip, .fab';
-const CAP_SPRING = 'linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 20.5%, 1.041, 1.05 25.6%, 1.03 33%, 1.004 41%, 0.996 52%, 1)';
+const CAP_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'; // krzywa paneli iOS: szybki start, długie wyhamowanie, bez odbicia
+const CAP_IN = 680, CAP_OUT = 480;
 const capCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function capAnim(el, kf, o) {
-  try { return el.animate(kf, o); } catch { return el.animate(kf, { ...o, easing: 'cubic-bezier(0.2, 0.9, 0.25, 1.06)' }); } // starszy Safari bez linear()
-}
+const capGlass = (el) => el.matches('.ti-search, .ti-btn, .ti-wx, .ti-chip');
 
 // które miejsce dotknięto – z niego wyrośnie okno
 addEventListener('click', (e) => {
@@ -26,27 +28,55 @@ function capSmall(c, p) {
     clipPath: `inset(0px ${cx}px ${Math.max(0, p.height - vh)}px ${cx}px round ${Math.min(c.width, c.height) / 2 / s}px)`,
   };
 }
-const CAP_BIG = { transform: 'translate(0px, 0px) scale(1)', clipPath: 'inset(-60px -60px -60px -60px round 90px)' };
+const capBig = (el) => ({ transform: 'translate(0px, 0px) scale(1)', clipPath: `inset(0px 0px 0px 0px round ${parseFloat(getComputedStyle(el).borderTopLeftRadius) || 28}px)` });
 
-function capOpen(el, r) {
+// treść okna (bez samego szkła) pojawia się lub gaśnie
+function capBody(el, show) {
+  const o = show ? { duration: 260, delay: 130, easing: 'ease-out', fill: 'backwards' } : { duration: 150, easing: 'ease-out', fill: 'forwards' };
+  [...el.children].forEach((c) => c.animate([{ opacity: show ? 0 : 1 }, { opacity: show ? 1 : 0 }], o));
+}
+// ikona i napis kapsułki na osobnej warstwie nad oknem
+function capIcon(btn, r, show) {
+  if (!capGlass(btn)) return null;
+  const L = document.createElement('div'), c = btn.cloneNode(true);
+  L.className = 'tis-glass cap-icl'; L.setAttribute('aria-hidden', 'true');
+  c.classList.remove('cap-away'); c.removeAttribute('id'); c.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+  Object.assign(L.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  L.appendChild(c); document.body.appendChild(L);
+  L.animate([{ opacity: show ? 0 : 1 }, { opacity: show ? 1 : 0 }], show ? { duration: 200, delay: CAP_OUT - 250, easing: 'ease-out', fill: 'both' } : { duration: 130, easing: 'ease-out', fill: 'forwards' })
+    .finished.then(() => { if (!show) L.remove(); }).catch(() => L.remove());
+  return L;
+}
+const capBack = (btn) => { if (btn) btn.classList.remove('cap-away'); };
+const capHold = (ms) => { if (typeof HWX !== 'undefined') HWX.hold = performance.now() + ms; }; // tło pogody stoi, gdy coś się rusza
+
+function capOpen(el, btn, r) {
   if (capCalm()) return;
+  el.getAnimations().forEach((a) => a.cancel());
   el.style.animation = 'none';
-  el.style.transformOrigin = '0 0';
   const p = el.getBoundingClientRect();
   if (!p.width || !p.height) return;
-  capAnim(el, [capSmall(r, p), CAP_BIG], { duration: 900, easing: CAP_SPRING })
-    .finished.then(() => { el.style.transformOrigin = ''; }).catch(() => {});
-  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 190, easing: 'ease-out' });
+  capHold(CAP_IN + 60);
+  capIcon(btn, r, false);
+  if (capGlass(btn)) btn.classList.add('cap-away');
+  el.style.transformOrigin = '0 0';
+  capBody(el, true);
+  const big = capBig(el);
+  el.animate([capSmall(r, p), big], { duration: CAP_IN, easing: CAP_EASE }).finished.then(() => {
+    el.style.transformOrigin = '';
+    // cień rozchodzi się dopiero, gdy okno stoi
+    el.animate([{ clipPath: big.clipPath }, { clipPath: 'inset(-70px -70px -70px -70px round 100px)' }], { duration: 260, easing: 'ease-out' });
+  }).catch(() => {});
 }
 
-function capClose(g, r, done) {
+function capClose(g, btn, r, done) {
+  const p = g.getBoundingClientRect(), L = btn.isConnected ? capIcon(btn, r, true) : null;
+  capHold(CAP_OUT + 60);
   g.style.transformOrigin = '0 0';
-  const p = g.getBoundingClientRect();
-  const o = { duration: 480, easing: 'cubic-bezier(0.4, 0, 0.1, 1)', fill: 'forwards' };
-  g.animate([CAP_BIG, capSmall(r, p)], o);
-  g.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], { ...o, easing: 'linear' }).finished.then(done).catch(done);
+  capBody(g, false);
+  const end = () => { capBack(btn); done(); if (L) L.remove(); };
+  g.animate([capBig(g), capSmall(r, p)], { duration: CAP_OUT, easing: CAP_EASE, fill: 'forwards' }).finished.then(end).catch(end);
 }
-const capBounce = (el) => el && !capCalm() && el.animate([{ scale: 1 }, { scale: 1.08 }, { scale: 1 }], { duration: 420, delay: 340, easing: 'ease-out' });
 
 /* ---- panele (wyszukiwanie, ustawienia, sklepy, dworce, odjazdy) ---- */
 showSheet = ((orig) => function (...a) {
@@ -55,10 +85,14 @@ showSheet = ((orig) => function (...a) {
   const now = visibleSheet();
   if (now !== before && now) {
     const el = $(now);
-    if (now !== '#sheet-home' && tap && tap.el.matches('.top-island *') && performance.now() - tap.t < 500) {
+    if (HOME_CAPS.includes(now) && tap && tap.el.matches('.top-island *') && performance.now() - tap.t < 500) {
       CAP.from[now] = tap; CAP.tap = null;
-      capOpen(el, tap.r);
+      capOpen(el, tap.el, tap.r);
     } else { delete CAP.from[now]; el.style.animation = ''; }
+    // okno nie wróciło do kapsułki (np. wybrano miejsce) – kapsułka i tak ma być z powrotem
+    document.querySelectorAll('.cap-away').forEach((b) => {
+      if (!b.dataset.closing && !(CAP.pop && CAP.pop.btn === b) && !Object.values(CAP.from).some((f) => f.el === b)) capBack(b);
+    });
   }
   return r;
 })(showSheet);
@@ -69,8 +103,8 @@ function capGhost(el, g, next) {
   delete CAP.from['#' + el.id];
   if (!from || next !== '#sheet-home' || !HOME.mini || capCalm()) return false;
   g.style.setProperty('animation', 'none', 'important');
-  capClose(g, from.r, () => g.remove());
-  requestAnimationFrame(() => capBounce(from.el.isConnected ? from.el : null));
+  from.el.dataset.closing = '1';
+  capClose(g, from.el, from.r, () => { delete from.el.dataset.closing; g.remove(); });
   return true;
 }
 
@@ -81,12 +115,13 @@ function capPopClose() {
   p.btn.setAttribute('aria-expanded', 'false');
   const end = () => { p.box.remove(); };
   p.box.style.pointerEvents = 'none';
-  if (capCalm() || !p.btn.isConnected || !p.btn.getClientRects().length) return end();
-  capClose(p.box, p.btn.getBoundingClientRect(), end);
-  capBounce(p.btn);
+  if (capCalm() || !p.btn.isConnected || !p.btn.getClientRects().length) { capBack(p.btn); return end(); }
+  p.btn.dataset.closing = '1';
+  capClose(p.box, p.btn, p.btn.getBoundingClientRect(), () => { delete p.btn.dataset.closing; end(); });
 }
 function capPop(btn, label, html, wire) {
   if (CAP.pop) { const same = CAP.pop.btn === btn; capPopClose(); if (same) return null; }
+  if (btn.dataset.closing) return null;
   const box = document.createElement('div');
   box.className = 'cap-pop'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', label);
   box.innerHTML = html;
@@ -97,19 +132,19 @@ function capPop(btn, label, html, wire) {
   CAP.pop = { box, btn };
   btn.setAttribute('aria-expanded', 'true');
   if (wire) wire(box);
-  capOpen(box, b);
+  capOpen(box, btn, b);
   return box;
 }
 document.addEventListener('pointerdown', (e) => {
   if (CAP.pop && !CAP.pop.box.contains(e.target) && !CAP.pop.btn.contains(e.target)) capPopClose();
 }, true);
 addEventListener('keydown', (e) => { if (e.key === 'Escape') capPopClose(); });
-addEventListener('resize', () => { if (CAP.pop) { CAP.pop.box.remove(); CAP.pop = null; } });
+addEventListener('resize', () => { if (CAP.pop) { capBack(CAP.pop.btn); CAP.pop.btn.setAttribute('aria-expanded', 'false'); CAP.pop.box.remove(); CAP.pop = null; } });
 
 // „Pojazdy na żywo” – istniejące okienko, ta sama animacja z przycisku w pasku
 function capLiveToggle(show) {
   const pop = $('#live-pop'), btn = $('#btn-live');
-  if (show) { pop.hidden = false; capOpen(pop, btn.getBoundingClientRect()); return; }
+  if (show) { pop.hidden = false; capOpen(pop, btn, btn.getBoundingClientRect()); return; }
   if (pop.hidden) return;
   const r = pop.getBoundingClientRect(), g = pop.cloneNode(true);
   g.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
@@ -119,7 +154,7 @@ function capLiveToggle(show) {
   g.removeAttribute('id');
   Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', right: 'auto', bottom: 'auto', margin: 0, pointerEvents: 'none', animation: 'none' });
   document.body.appendChild(g);
-  capClose(g, btn.getBoundingClientRect(), () => g.remove());
+  capClose(g, btn, btn.getBoundingClientRect(), () => g.remove());
 }
 
 /* ---- pogoda: teraz i najbliższe godziny ---- */
@@ -157,4 +192,19 @@ function capTraffic() {
       if ($('#sheet-settings').hidden) $('#btn-settings').click();
       setTimeout(() => $('#set-tomtom').scrollIntoView({ behavior: 'smooth', block: 'center' }), 450);
     }));
+}
+
+/* ---- panel, który urósł po wczytaniu danych: dorasta płynnie w górę zamiast przeskoczyć ---- */
+if ('ResizeObserver' in window) {
+  const H = new Map();
+  const ro = new ResizeObserver((L) => L.forEach(({ target: el }) => {
+    const h = el.offsetHeight, was = H.get(el) || 0;
+    H.set(el, el.hidden ? 0 : h);
+    if (!was || h - was < 24 || el.hidden || capCalm() || el.id === 'sheet-search') return;
+    const R = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 38;
+    if (el.getAnimations().some((a) => a.playState === 'running' && !a.capGrow)) return;
+    const a = el.animate([{ clipPath: `inset(${h - was}px 0px 0px 0px round ${R}px)` }, { clipPath: `inset(0px 0px 0px 0px round ${R}px)` }], { duration: 420, easing: CAP_EASE });
+    a.capGrow = true;
+  }));
+  SHEETS.forEach((s) => { if (s !== '#sheet-home') ro.observe($(s)); });
 }

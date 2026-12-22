@@ -33,7 +33,7 @@ function homeWx(code, day) {
   HWX.kind = nwxKind(code, 0, 0);
   if (code === 1 || code === 2) HWX.kind = 'partly';
   HWX.k = nwxIntensity(nwxKind(code, 0, 0), code, 0);
-  HWX.parts = []; HWX.fade = 0;
+  if (!HWX.cv || HWX.shown !== code) { HWX.parts = []; HWX.fade = 0; HWX.shown = code; }
   hwxSync();
 }
 
@@ -46,7 +46,7 @@ function hwxSync() {
   const want = hwxWanted();
   if (!want) {
     if (HWX.raf) { cancelAnimationFrame(HWX.raf); HWX.raf = 0; }
-    if (HWX.cv) HWX.cv.hidden = true;
+    if (HWX.cv) HWX.cv.classList.add('off'); // gaśnie płynnie w CSS
     return;
   }
   if (!HWX.cv) {
@@ -55,7 +55,7 @@ function hwxSync() {
     $('#top-island').before(HWX.cv);
     HWX.ctx = HWX.cv.getContext('2d');
   }
-  if (HWX.cv.hidden) { HWX.cv.hidden = false; HWX.fade = 0; }
+  HWX.cv.classList.remove('off');
   hwxSize();
   if (hwxReduce.matches) { if (HWX.raf) { cancelAnimationFrame(HWX.raf); HWX.raf = 0; } HWX.fade = 1; hwxDraw(0, performance.now()); return; }
   if (!HWX.raf) { HWX.last = performance.now(); HWX.raf = requestAnimationFrame(hwxFrame); }
@@ -71,6 +71,7 @@ function hwxSize() {
 
 function hwxFrame(t) {
   HWX.raf = requestAnimationFrame(hwxFrame);
+  if (t < (HWX.hold || 0)) { HWX.last = t; return; } // podczas ruchu okna tło stoi – szkło nie liczy rozmycia od nowa
   if (t - HWX.last < 30) return; // ~30 klatek na sekundę wystarcza i oszczędza baterię
   const dt = Math.min(0.06, (t - HWX.last) / 1000); HWX.last = t;
   HWX.fade = Math.min(1, HWX.fade + dt / 0.9);

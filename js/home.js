@@ -67,27 +67,30 @@ function renderIslandPreviews() {
 
 const HOME_CAPS = ['#sheet-search', '#sheet-settings', '#sheet-stops', '#sheet-shops', '#sheet-board'];
 function homeMiniActive() {
-  return HOME.mini && visibleSheet() === '#sheet-home' && !state.nav && !document.body.classList.contains('planning') && $('#resume').hidden;
+  const v = visibleSheet();
+  // okno otwarte z kapsułki leży na ekranie głównym – kapsułki, pasek mapy i pogoda nie znikają pod nim
+  const over = HOME_CAPS.includes(v) && document.body.classList.contains('home-mini');
+  return HOME.mini && (v === '#sheet-home' || over) && !state.nav && !document.body.classList.contains('planning') && $('#resume').hidden;
 }
 
+let homeLeave = 0;
 function homeRefresh(fromSheet) {
   const on = homeMiniActive();
   const was = document.body.classList.contains('home-mini');
-  // panel otwarty z kapsułki: przyciski mapy gasną na swoim miejscu, zamiast przeskakiwać na bok
-  const cap = !on && !state.nav && !document.body.classList.contains('planning') && HOME_CAPS.includes(visibleSheet());
-  document.body.classList.toggle('cap-sheet', cap);
-  if (!on && was) ghostOut($('#top-island'), 'cap-fade');
-  if (on !== was && !cap) {
-    // pełny panel zjeżdża płynnie, a pasek przycisków pojawia się od razu na swoim miejscu (bez przelotu przez ekran).
-    // Gdy panel startowy dopiero co został odsłonięty (np. „Anuluj” w wyszukiwaniu), nigdy nie był widoczny
-    // jako pełny – wtedy nie pokazujemy jego kopii, bo mignąłby na ułamek sekundy.
+  const isl = $('#top-island');
+  if (on !== was) {
+    // pełny panel zjeżdża płynnie; gdy dopiero co został odsłonięty (np. „Anuluj”), nie pokazujemy jego kopii
     if (on && fromSheet !== 'shown') ghostOut($('#sheet-home'));
     const fab = $('.fab-stack');
-    if (fab) { fab.classList.remove('swap'); void fab.offsetWidth; fab.classList.add('swap'); setTimeout(() => fab.classList.remove('swap'), 400); }
-  }
+    if (fab) { fab.classList.remove('swap'); void fab.offsetWidth; fab.classList.add('swap'); setTimeout(() => fab.classList.remove('swap'), 560); }
+    // kapsułki wjeżdżają zza krawędzi i za nie wyjeżdżają (sam ruch, bez gaśnięcia szkła)
+    clearTimeout(homeLeave);
+    if (typeof capHold === 'function') capHold(700);
+    isl.classList.toggle('enter', on); isl.classList.toggle('leave', !on);
+    isl.hidden = false;
+    homeLeave = setTimeout(() => { isl.classList.remove('enter', 'leave'); isl.hidden = !document.body.classList.contains('home-mini'); }, on ? 900 : 340);
+  } else if (!on && !isl.classList.contains('leave')) isl.hidden = true;
   document.body.classList.toggle('home-mini', on);
-  $('#top-island').hidden = !on;
-  if (on && !was) { const t = $('#top-island'); t.classList.add('enter'); setTimeout(() => t.classList.remove('enter'), 1300); }
   if (on) renderIsland();
   requestAnimationFrame(updateSheetVar);
 }
@@ -105,14 +108,16 @@ function islandChip(label, icon, cls, onTap) {
 function renderIsland() {
   const box = $('#ti-chips'), right = $('#ti-right');
   const svg = (p) => `<svg viewBox="0 0 24 24">${p}</svg>`;
+  // bez zmian = bez budowania od nowa (przebudowa migała i gubiła kapsułkę, z której wyrosło okno)
+  const h = getFavs().home, sig = h ? h.lat + ',' + h.lon : '-';
+  if (box.children.length && box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
   box.innerHTML = '';
   box.appendChild(islandChip('Sklepy', svg('<path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/>'), 'tool shops', () => $('#home-shops-btn').click()));
   box.appendChild(islandChip('Odjazdy', svg('<rect x="6" y="3" width="12" height="14.5" rx="3.5"/><path d="M6 10.5h12M9 17.5 7 21M15 17.5l2 3.5"/>'), 'tool board', () => $('#home-boards-btn').click()));
-  if (right.querySelector('[aria-expanded="true"]')) return; // otwarte okienko trzyma się swojej kapsułki
   right.innerHTML = '';
   const fav = islandChip('Ulubione', svg('<path class="fill" d="m12 4 2.4 5 5.5.7-4 3.8 1 5.5-4.9-2.7L7.1 19l1-5.5-4-3.8 5.5-.7z"/>'), 'tool fav-all', () => capFavs(fav));
   right.appendChild(fav);
-  const h = getFavs().home;
   if (h) right.appendChild(islandChip('Dom', svg(FAV_ICONS.home), 'home', () => selectDest(h, false)));
 }
 

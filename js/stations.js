@@ -465,6 +465,7 @@ openBoard = function (s) {
 const dwBaseIsland = renderIsland;
 renderIsland = function () {
   const r = dwBaseIsland.apply(this, arguments);
+  if ($('#ti-chips .dw')) return r;
   const box = $('#ti-chips'), at = box.querySelector('.ti-chip.board');
   const c = islandChip('Dworce', '<svg viewBox="0 0 24 24"><path d="M4 19V9l8-5 8 5v10"/><path d="M8 19v-6h8v6M4 19h16"/></svg>', 'tool dw', dwPick);
   at ? at.before(c) : box.appendChild(c);

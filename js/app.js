@@ -718,6 +718,7 @@ const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings
 // więc logika aplikacji widzi stan natychmiast)
 function ghostOut(el, cls = 'ghost-out', next = '') {
   if (!el || document.documentElement.classList.contains('boot')) return;
+  el.getAnimations().forEach((a) => a.cancel()); // zamknięte w trakcie otwierania: mierzymy docelowy rozmiar
   const r = el.getBoundingClientRect();
   if (!r.height || getComputedStyle(el).display === 'none') return;
   const g = el.cloneNode(true);
@@ -728,7 +729,7 @@ function ghostOut(el, cls = 'ghost-out', next = '') {
   document.body.appendChild(g);
   g.scrollTop = el.scrollTop; // kopia bez przeskoku na początek listy
   if (typeof capGhost === 'function' && capGhost(el, g, next)) return;
-  setTimeout(() => g.remove(), 320);
+  setTimeout(() => g.remove(), 340);
 }
 
 function showSheet(id) {
@@ -909,6 +910,7 @@ $('#btn-3d').addEventListener('click', () => {
 /* ---------------- Planer ---------------- */
 
 function updatePlanner() {
+  if (!state.dest && document.body.classList.contains('planning')) ghostOut($('.planner'), 'ghost-up');
   const f = $('#pl-from-v'), t = $('#pl-to-v');
   f.textContent = state.from ? state.from.name : 'Moja lokalizacja';
   f.classList.toggle('me', !state.from);

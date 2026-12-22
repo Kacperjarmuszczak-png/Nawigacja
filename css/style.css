@@ -993,8 +993,8 @@ body:not(.planning) .planner { display: none; }
 .vp-h b { font-size: 15px; font-weight: 700; }
 .vp-r { font-size: 13px; color: var(--muted); margin-top: 6px; }
 .vp-r b { color: var(--text); font-weight: 600; }
-.fab-stack.squeezed { opacity: 0; pointer-events: none; transform: scale(0.85); }
-.fab-stack { transition: bottom 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.2s, transform 0.2s; }
+.fab-stack.squeezed { pointer-events: none; transform: translateX(90px); }
+.fab-stack { transition: bottom 0.35s cubic-bezier(0.32, 0.72, 0, 1), transform 0.35s cubic-bezier(0.32, 0.72, 0, 1); }
 
 /* ---------- Sklepy ---------- */
 .board-entry.shops { margin-top: 10px; }
@@ -1135,10 +1135,10 @@ body:not(.planning) .planner { display: none; }
 body.home-mini #sheet-home { display: none; }
 body.home-mini .weather { display: none; }
 /* przyciski mapy: poziomy pasek na dole */
-body:is(.home-mini, .cap-sheet) .fab-stack { flex-direction: row; width: auto; left: 50%; right: auto; transform: translateX(-50%);
+body.home-mini .fab-stack { flex-direction: row; width: auto; left: 50%; right: auto; transform: translateX(-50%);
   bottom: calc(var(--safe-b) + 14px); border-radius: 28px; }
-body:is(.home-mini, .cap-sheet) .fab-sep { width: 0.5px; height: auto; margin: 14px 0; }
-body:is(.home-mini, .cap-sheet) .fab { width: 58px; height: 54px; }
+body.home-mini .fab-sep { width: 0.5px; height: auto; margin: 14px 0; }
+body.home-mini .fab { width: 58px; height: 54px; }
 /* satelita */
 body.satellite .fab#btn-sat, #nav-sat.active { color: var(--accent); }
 
@@ -2001,22 +2001,45 @@ body.trk-sim .me-wrap:not(.tf-simdot) { opacity: 0; }
 .tis-glass .ti-chip .ti-ic svg { width: 18px; height: 18px; }
 .ti-chip.dw .ti-ic { background: linear-gradient(180deg, #9d8cff, #7a66f5); color: #fff; }
 .ti-chip.fav-all .ti-ic { background: linear-gradient(180deg, #ffd84d, #ffb300); color: #fff; }
-/* wejście: kapsułki wyskakują po kolei ze swoich krawędzi */
-.top-island.enter > .ti-search { animation: capTop 0.72s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards; }
-.top-island.enter > .ti-wx { animation: capLeft 0.72s 0.08s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
-.top-island.enter > .ti-btn { animation: capRight 0.72s 0.08s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
-.top-island.enter .ti-chip { animation: capLeft 0.72s calc(0.12s + var(--i, 0) * 0.07s) cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
-.top-island.enter .ti-right .ti-chip { animation-name: capRight; }
+/* wejście i wyjście: sam ruch zza krawędzi – opacity na szkle wyłącza rozmycie i miga */
+.top-island.enter > .ti-search { animation: capTop 0.6s cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.top-island.enter > .ti-wx, .top-island.enter .ti-chip { animation: capLeft 0.6s calc(var(--i, 0) * 0.04s) cubic-bezier(0.32, 0.72, 0, 1) backwards; }
+.top-island.enter > .ti-btn, .top-island.enter .ti-right .ti-chip { animation-name: capRight; animation-duration: 0.6s; animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1); animation-fill-mode: backwards; }
+.top-island.leave { pointer-events: none; }
+.top-island.leave > .ti-search { animation: capTopOut 0.32s cubic-bezier(0.4, 0, 0.7, 0.2) forwards; }
+.top-island.leave > .ti-wx, .top-island.leave .ti-chip { animation: capLeftOut 0.32s cubic-bezier(0.4, 0, 0.7, 0.2) forwards; }
+.top-island.leave > .ti-btn, .top-island.leave .ti-right .ti-chip { animation-name: capRightOut; animation-duration: 0.32s; animation-timing-function: cubic-bezier(0.4, 0, 0.7, 0.2); animation-fill-mode: forwards; }
 .ti-chip:nth-child(2) { --i: 1; } .ti-chip:nth-child(3) { --i: 2; }
-@keyframes capTop { from { opacity: 0; transform: translateY(-30px) scale(0.9); } }
-@keyframes capLeft { from { opacity: 0; transform: translateX(-36px) scale(0.8); } }
-@keyframes capRight { from { opacity: 0; transform: translateX(36px) scale(0.8); } }
-.ghost.cap-fade { animation: capFade 0.3s ease-out forwards !important; }
-@keyframes capFade { to { opacity: 0; } }
-/* panel otwarty z kapsułki: pasek mapy zostaje na dole i gaśnie */
-body.cap-sheet .weather { display: none; }
-.fab-stack { transition: bottom 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.3s, transform 0.2s; }
-body.cap-sheet .fab-stack { opacity: 0; pointer-events: none; }
+@keyframes capTop { from { transform: translateY(-160px); } }
+@keyframes capLeft { from { transform: translateX(-180px); } }
+@keyframes capRight { from { transform: translateX(180px); } }
+@keyframes capTopOut { to { transform: translateY(-160px); } }
+@keyframes capLeftOut { to { transform: translateX(-180px); } }
+@keyframes capRightOut { to { transform: translateX(180px); } }
+/* kapsułka, z której wyrosło okno; jej ikonę pokazuje warstwa .cap-icl */
+.ti-search.cap-away, .ti-wx.cap-away, .ti-btn.cap-away, .ti-chip.cap-away { visibility: hidden; }
+.cap-icl { position: fixed; z-index: 14; pointer-events: none; }
+.cap-icl > * { position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important; margin: 0 !important; background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; box-shadow: none !important; animation: none !important; }
+/* panele: wsuwają się i zjeżdżają w całości */
+.sheet { animation: sheet-in 0.52s cubic-bezier(0.32, 0.72, 0, 1); }
+.sheet.picker { animation: sheet-in 0.52s cubic-bezier(0.32, 0.72, 0, 1); }
+@keyframes sheet-in { from { transform: translateY(calc(100% + 40px)); } }
+.ghost.sheet { animation: sheet-out 0.32s cubic-bezier(0.4, 0, 0.7, 0.2) forwards !important; }
+@keyframes sheet-out { to { transform: translateY(calc(100% + 40px)); } }
+body.planning .planner { animation: plan-in 0.52s cubic-bezier(0.32, 0.72, 0, 1); }
+.ghost.planner { animation: plan-out 0.32s cubic-bezier(0.4, 0, 0.7, 0.2) forwards !important; display: block !important; }
+@keyframes plan-in { from { transform: translateY(calc(-100% - 80px)); } }
+@keyframes plan-out { to { transform: translateY(calc(-100% - 80px)); } }
+/* pasek mapy: na ekranie głównym wjeżdża z dołu, przy trasie z boku */
+.fab-stack.swap { animation: fab-side 0.52s cubic-bezier(0.32, 0.72, 0, 1); }
+body.home-mini .fab-stack.swap { animation-name: fab-low; }
+@keyframes fab-side { from { translate: 90px 0; } }
+@keyframes fab-low { from { translate: 0 120px; } }
+body.picking.home-mini .fab-stack { display: flex; }
+/* lżejsze rozmycie małych kapsułek – mniej pracy dla telefonu */
+.tis-glass :is(.ti-wx, .ti-btn, .ti-chip) { -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); }
+#home-fx { transition: opacity 0.45s ease; }
+#home-fx.off { opacity: 0; }
 body.home-mini .live-pop { left: 0; right: 0; margin: 0 auto; transform: none; }
 
 /* okienka wyrastające z kapsułek */
@@ -2043,7 +2066,7 @@ body.home-mini .live-pop { left: 0; right: 0; margin: 0 auto; transform: none; }
 .cw-now b { font-size: 36px; font-weight: 700; letter-spacing: -0.03em; }
 .cw-now span { font-size: 15px; font-weight: 600; }
 .cw-now small { display: block; font-size: 12px; font-weight: 500; opacity: 0.65; }
-.cw-h { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 14px; min-height: 84px; }
+.cw-h { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 14px; min-height: 88px; }
 .cw-i { display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 15px; }
 .cw-i small { font-size: 12px; opacity: 0.65; } .cw-i .cw-p { color: #4aa8ff; opacity: 1; min-height: 14px; } .cw-i i { height: 24px; }
 .cw-e { margin-top: 12px; font-size: 13px; opacity: 0.7; }
@@ -2051,7 +2074,7 @@ body.home-mini .live-pop { left: 0; right: 0; margin: 0 auto; transform: none; }
 /* komunikat zawsze pod Dynamic Island i pod kapsułkami u góry */
 body:not(.navigating) .toast { top: max(calc(var(--planner-b, 0px) + 10px), calc(var(--safe-t) + 12px)); }
 body.home-mini:not(.navigating) .toast { top: calc(var(--safe-t) + 124px); }
-@media (prefers-reduced-motion: reduce) { .top-island.enter *, .ghost.cap-fade { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .top-island *, .ghost.sheet, .sheet, .fab-stack.swap { animation: none !important; } }
 
 /* Pogoda na ekranie startowym: animacja od góry ekranu i ikona w kapsułce */
 #home-fx { position: fixed; top: 0; left: 0; width: 100%; height: calc(var(--safe-t) + 280px); z-index: 5; pointer-events: none;
