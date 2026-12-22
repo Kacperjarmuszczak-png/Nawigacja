@@ -895,6 +895,7 @@ async function updateWeather() {
     const c = d.current;
     if (!c) return;
     state.wx = { code: c.weather_code, day: c.is_day, t: Math.round(c.temperature_2m) };
+    store.set('wx', { ...state.wx, at: Date.now() });
     if (typeof wxShow === 'function') wxShow(); // gdy skrypty jeszcze się ładują, homeweather.js pokaże pogodę po starcie
   } catch { weatherAt = 0; }
 }
@@ -2280,11 +2281,11 @@ initMap();
 startGeo();
 
 // Automatyczna aktualizacja: po powrocie do aplikacji sprawdź, czy jest nowa wersja
-// Wersja, z którą aplikacja wystartowała (pliki i tak idą z sieci, więc przy starcie są najnowsze).
+// Wersja, z którą aplikacja wystartowała: pliki są w pamięci telefonu, więc start nie czeka na sieć.
 // Nowszą wersję wczytujemy tylko w tle – gdy aplikacja jest schowana i nie trwa podróż – bez migania.
 let APP_VERSION = null;
 const fetchVersion = () => fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()).then((j) => j.v).catch(() => null);
-fetchVersion().then((v) => { APP_VERSION = v; });
+fetch('version.json').then((r) => r.json()).then((j) => { APP_VERSION = j.v; }).catch(() => {});
 async function checkUpdate() {
   if (location.protocol !== 'https:' || !APP_VERSION) return;
   if (state.nav || (typeof TRK !== 'undefined' && TRK.on)) return; // nie przerywaj podróży
@@ -2293,7 +2294,12 @@ async function checkUpdate() {
   const key = 'upd-' + v, last = +sessionStorage.getItem(key) || 0;
   if (Date.now() - last < 10 * 60000) return; // bez pętli, gdy przeglądarka poda jeszcze stary plik
   sessionStorage.setItem(key, Date.now());
-  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch {}
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update();
+    // czekamy, aż nowe pliki w całości się zapiszą
+    for (let k = 0; k < 40 && reg && (reg.installing || reg.waiting); k++) await new Promise((ok) => setTimeout(ok, 500));
+    if (reg && (reg.installing || reg.waiting)) return;
+  } catch {}
   if (document.hidden) location.reload();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) checkUpdate(); });

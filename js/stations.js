@@ -32,17 +32,13 @@ const dwGoTxt = (pl) => pl.p && pl.t ? `peron ${pl.p}, tor ${pl.t}` : pl.p ? `pe
 
 /* ---------------- Dane ---------------- */
 
+const dwParams = (s, arr) => new URLSearchParams({ stopId: s.id, n: '60', arriveBy: String(arr), direction: 'LATER' });
 async function dwLoad(silent) {
   const s = DW.stop; if (!s) return;
   const req = ++DW.req, arr = DW.kind === 'arr';
-  const p = new URLSearchParams({ stopId: s.id, n: '60', arriveBy: String(arr), direction: 'LATER' });
+  const p = dwParams(s, arr);
   if (DW.at) p.set('time', DW.at.toISOString());
-  if (!silent) { DW.rows = []; dwRender(); }
-  try {
-    const r = await fetch(`${TR_API}stoptimes?${p}`);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    if (req !== DW.req || DW.stop !== s) return;
+  const use = (d) => {
     const from = DW.at ? DW.at.getTime() - 60000 : Date.now() - 60000;
     const prev = new Map(DW.rows.filter((x) => x.plk).map((x) => [dwKey(x), x.plk]));
     const seen = new Map();
@@ -63,8 +59,16 @@ async function dwLoad(silent) {
     dwRender();
     dwPlk(s, req).catch(() => {});
     if (DW.q) dwVia();
+  };
+  const c = silent ? null : stCached(p);
+  if (c) use(c); else if (!silent) { DW.rows = []; dwRender(); }
+  try {
+    const d = await stFetch(p);
+    if (req !== DW.req || DW.stop !== s) return;
+    use(d);
   } catch {
     if (req !== DW.req) return;
+    if (c) return;
     DW.err = 'Nie udało się pobrać odjazdów. Sprawdź internet.';
     if (!silent) dwRender();
   }
@@ -166,9 +170,7 @@ async function dwFetchOsm(s) {
   const bb = `${(s.lat - d).toFixed(5)},${(s.lon - dl).toFixed(5)},${(s.lat + d).toFixed(5)},${(s.lon + dl).toFixed(5)}`;
   const q = `[out:json][timeout:20];(way["railway"="platform"](${bb});relation["railway"="platform"](${bb});way["railway"="platform_edge"](${bb});way["railway"="rail"]["railway:track_ref"](${bb}););out tags geom(${bb});`;
   try {
-    const r = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const v = dwOsmLayout(await r.json(), s);
+    const v = dwOsmLayout(await overpass(q), s);
     DW_OSM.set(s.id, v);
     store.set('dwLay2:' + s.id, { t: Date.now(), v });
     if (DW.stop === s) dwRender();

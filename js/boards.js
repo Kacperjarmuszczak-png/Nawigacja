@@ -67,34 +67,71 @@ function stopsSection(title, items) {
   items.forEach((x) => wrap.lastChild.appendChild(x));
   return wrap;
 }
+// przystanki w okolicy: zapamiętane, więc lista jest od razu, a świeża dociąga się w tle
+const NEAR = Object.assign({ t: 0, lat: 0, lon: 0, stops: [] }, store.get('nearStops', {}));
+let nearBusy = null;
+const nearPos = () => state.here || lastPos;
+const nearOk = (p) => p && NEAR.stops.length && haversine(NEAR, p) < 1500;
+function loadNear(p) {
+  return nearBusy || (nearBusy = (async () => {
+    let L = await fetchNearbyStops(p, 2);
+    if (L.length < 3) L = await fetchNearbyStops(p, 6);
+    Object.assign(NEAR, { t: Date.now(), lat: p.lat, lon: p.lon, stops: L.slice(0, 80).map((s) => ({ stopId: s.stopId, parentId: s.parentId, name: s.name, lat: s.lat, lon: s.lon, modes: s.modes })) });
+    store.set('nearStops', NEAR);
+    return NEAR.stops;
+  })().finally(() => { nearBusy = null; }));
+}
+function nearList() {
+  const p = nearPos(), seen = new Set(), out = [];
+  for (const s of NEAR.stops.map((x) => ({ ...x, dist: haversine(p, x) })).sort((a, b) => a.dist - b.dist)) {
+    const rail = isRailStop(s), key = rail ? s.parentId || s.name : stopBase(s.name);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ id: rail ? s.parentId || s.stopId : s.stopId, name: rail ? s.name : stopBase(s.name), lat: s.lat, lon: s.lon, modes: s.modes, near: !rail });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
 async function renderStopsDefault() {
-  const box = $('#stops-list');
-  box.innerHTML = '';
-  const saved = stopsSection('Zapisane', savedBoards().map((s) => stopRow(s, 'Zapisana stacja')));
-  if (saved) box.appendChild(saved);
-  if (!state.here) { if (!saved) box.innerHTML = '<div class="empty">Wpisz nazwę stacji lub przystanku</div>'; return; }
-  const req = ++stopsReq;
-  const ph = document.createElement('div');
-  ph.className = 'empty'; ph.innerHTML = '<span class="spinner"></span>Szukam przystanków w pobliżu…';
-  box.appendChild(ph);
-  try {
-    let stops = await fetchNearbyStops(state.here, 2);
-    if (stops.length < 3) stops = await fetchNearbyStops(state.here, 6);
-    if (req !== stopsReq) return;
-    const seen = new Set(), items = [];
-    for (const s of stops) {
-      const rail = isRailStop(s);
-      const key = rail ? s.parentId || s.name : stopBase(s.name);
-      if (seen.has(key)) continue;
-      seen.add(key);
-      items.push(stopRow({ id: rail ? s.parentId || s.stopId : s.stopId, name: rail ? s.name : stopBase(s.name), lat: s.lat, lon: s.lon, modes: s.modes, near: !rail }, rail ? 'Stacja kolejowa' : 'Przystanek'));
-      if (items.length >= 10) break;
-    }
-    ph.remove();
-    const sec = stopsSection('W pobliżu', items);
+  const box = $('#stops-list'), req = ++stopsReq, p = nearPos();
+  let sig = '';
+  const draw = (note) => {
+    const L = nearOk(p) ? nearList() : [], k = note + L.map((s) => s.id).join();
+    if (k === sig) return;
+    sig = k; box.innerHTML = '';
+    const saved = stopsSection('Zapisane', savedBoards().map((s) => stopRow(s, 'Zapisana stacja')));
+    if (saved) box.appendChild(saved);
+    const sec = stopsSection('W pobliżu', L.map((s) => stopRow(s, s.near ? 'Przystanek' : 'Stacja kolejowa')));
     if (sec) box.appendChild(sec);
-    else if (!saved) box.innerHTML = '<div class="empty">Brak przystanków w pobliżu.<br>Wpisz nazwę stacji.</div>';
-  } catch { ph.textContent = 'Nie udało się pobrać przystanków w pobliżu'; }
+    else if (note || !saved) { const e = document.createElement('div'); e.className = 'empty'; e.innerHTML = note || 'Brak przystanków w pobliżu.<br>Wpisz nazwę stacji.'; box.appendChild(e); }
+  };
+  if (!p) { draw('Wpisz nazwę stacji lub przystanku'); return; }
+  const have = nearOk(p);
+  draw(have ? '' : '<span class="spinner"></span>Szukam przystanków w pobliżu…');
+  if (have && Date.now() - NEAR.t < 6 * 3600000 && haversine(NEAR, p) < 250) return;
+  try { await loadNear(p); if (req === stopsReq) draw(''); }
+  catch { if (req === stopsReq && !have) draw('Nie udało się pobrać przystanków w pobliżu'); }
+}
+
+// odjazdy z ostatnich 3 minut pokazujemy od razu i odświeżamy
+const ST_CACHE = new Map(), ST_BUSY = new Map();
+const stCached = (p) => { const c = ST_CACHE.get(String(p)); return c && Date.now() - c.t < 180000 ? c.d : null; };
+function stFetch(p) {
+  const k = String(p);
+  if (!ST_BUSY.has(k)) ST_BUSY.set(k, (async () => {
+    const r = await fetch(`${TR_API}stoptimes?${k}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    ST_CACHE.delete(k); ST_CACHE.set(k, { t: Date.now(), d });
+    if (ST_CACHE.size > 12) ST_CACHE.delete(ST_CACHE.keys().next().value);
+    return d;
+  })().finally(() => ST_BUSY.delete(k)));
+  return ST_BUSY.get(k);
+}
+function boardParams(s, arr) {
+  const p = new URLSearchParams({ stopId: s.id, n: '40', arriveBy: String(arr), direction: 'LATER' });
+  if (s.near) p.set('radius', '150'); // przystanek miejski: oba kierunki i sąsiednie słupki
+  return p;
 }
 async function searchStops(q) {
   const req = ++stopsReq, box = $('#stops-list');
@@ -170,15 +207,9 @@ async function loadBoard(more, silent) {
   if (!s) return;
   const req = ++board.req;
   const arr = board.kind === 'arr';
-  const p = new URLSearchParams({ stopId: s.id, n: '40', arriveBy: String(arr), direction: 'LATER' });
-  if (s.near) p.set('radius', '150'); // przystanek miejski: oba kierunki i sąsiednie słupki
+  const p = boardParams(s, arr);
   if (more && board.next) p.set('pageCursor', board.next);
-  if (!more && !silent) $('#board-list').innerHTML = '<div class="empty"><span class="spinner"></span>Wczytuję odjazdy…</div>';
-  try {
-    const r = await fetch(`${TR_API}stoptimes?${p}`);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    if (req !== board.req || board.stop !== s) return;
+  const use = (d, silent) => {
     const now = Date.now();
     const rows = (d.stopTimes || []).map((x) => parseStopTime(x, arr)).filter((x) => x.time && x.time > now - 60000);
     // dane PLK z poprzedniego odświeżenia zostają przy wierszach (bez mrugania peronów)
@@ -193,8 +224,16 @@ async function loadBoard(more, silent) {
     renderBoard(silent);
     // perony i utrudnienia z PKP PLK (gdy podany pośrednik) – dorysowujemy po chwili
     enrichBoard(s, board.rows, arr).then((ch) => { if (ch && req === board.req && board.stop === s) renderBoard(); }).catch(() => {});
+  };
+  const c = more || silent ? null : stCached(p);
+  if (c) use(c, false);
+  else if (!more && !silent) $('#board-list').innerHTML = '<div class="empty"><span class="spinner"></span>Wczytuję odjazdy…</div>';
+  try {
+    const d = await stFetch(p);
+    if (req !== board.req || board.stop !== s) return;
+    use(d, silent || !!c);
   } catch {
-    if (req !== board.req) return;
+    if (req !== board.req || c) return;
     if (!silent) $('#board-list').innerHTML = '<div class="empty">Nie udało się pobrać odjazdów.<br><button class="btn secondary small" id="board-retry">Spróbuj ponownie</button></div>';
     $('#board-retry')?.addEventListener('click', () => loadBoard(false));
   }

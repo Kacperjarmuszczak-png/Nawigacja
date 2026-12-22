@@ -386,7 +386,30 @@ function ticketLinks(l) {
 
 /* ---------------- Ograniczenia prędkości (OSM) ---------------- */
 
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+// OpenStreetMap ma kilka publicznych serwerów. Gdy pierwszy odmawia albo zwleka, od razu pytamy następny.
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+function overpass(q, wait = 3500) {
+  return new Promise((ok, no) => {
+    const ctl = []; let next = 0, live = 0, done = false, timer = 0;
+    const go = () => {
+      clearTimeout(timer);
+      if (done || next >= OVERPASS.length) return;
+      const c = new AbortController(), kill = setTimeout(() => c.abort(), 25000);
+      ctl.push(c); live++;
+      fetch(OVERPASS[next++], { method: 'POST', signal: c.signal, body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then((d) => {
+          if (!(d.elements || []).length && /error/i.test(d.remark || '')) throw new Error(d.remark); // „200”, ale zapytanie przerwane
+          if (done) return;
+          done = true; clearTimeout(timer); ctl.forEach((x) => x !== c && x.abort()); ok(d);
+        })
+        .catch((e) => { live--; if (done) return; if (next < OVERPASS.length) go(); else if (!live) { done = true; no(e); } })
+        .finally(() => clearTimeout(kill));
+      timer = setTimeout(go, wait);
+    };
+    go();
+  });
+}
 const SL_STEP = 20, SL_CHUNK = 3000;
 const SL = { route: null, lim: [], fetchedTo: 0, busy: false, retryAt: 0, overSince: 0, lastWarn: 0 };
 const PL_LIMITS = { 'PL:urban': 50, 'PL:rural': 90, 'PL:expressway': 120, 'PL:motorway': 140, 'PL:living_street': 20, 'PL:zone30': 30, 'PL:zone20': 20 };
@@ -412,9 +435,7 @@ async function fetchLimits(route, from, to) {
       pts.push(`${lat.toFixed(6)},${lon.toFixed(6)}`);
     }
     const q = `[out:json][timeout:20];way(around:15,${pts.join(',')})[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$"];out tags geom;`;
-    const r = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
+    const data = await overpass(q);
     if (SL.route !== route) return;
     const ways = (data.elements || []).filter((w) => w.geometry && w.geometry.length > 1).map((w) => ({
       lim: parseMaxspeed(w.tags?.maxspeed, w.tags?.highway),
@@ -481,17 +502,29 @@ function updateSpeed() {
 
 const WX_DESC = (c) => c === 0 ? 'bezchmurnie' : c <= 2 ? 'małe zachmurzenie' : c === 3 ? 'pochmurno' : c === 45 || c === 48 ? 'mgła'
   : c <= 57 ? 'mżawka' : c <= 67 ? 'deszcz' : c <= 77 ? 'śnieg' : c <= 82 ? 'przelotny deszcz' : c <= 86 ? 'przelotny śnieg' : 'burza';
-const wxCache = new Map();
-async function forecastAt(lat, lon, time) {
-  const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
-  let c = wxCache.get(key);
-  if (!c || Date.now() - c.t > 30 * 60000) {
+const wxCache = new Map(store.get('fc', []).filter(([, c]) => Date.now() - c.t < 6 * 3600000)), wxBusy = new Map();
+const wxKey = (lat, lon) => `${lat.toFixed(2)},${lon.toFixed(2)}`;
+function wxLoad(lat, lon) {
+  const key = wxKey(lat, lon);
+  if (!wxBusy.has(key)) wxBusy.set(key, (async () => {
     const p = new URLSearchParams({ latitude: lat.toFixed(3), longitude: lon.toFixed(3), hourly: 'temperature_2m,weather_code,precipitation_probability,is_day', timezone: 'UTC', forecast_days: '7' });
     const d = await (await fetch('https://api.open-meteo.com/v1/forecast?' + p)).json();
     if (!d.hourly) return null;
-    c = { t: Date.now(), h: d.hourly, ts: d.hourly.time.map((s) => new Date(s + 'Z').getTime()) };
-    wxCache.set(key, c);
-  }
+    const c = { t: Date.now(), h: d.hourly, ts: d.hourly.time.map((s) => new Date(s + 'Z').getTime()) };
+    wxCache.delete(key); wxCache.set(key, c);
+    store.set('fc', [...wxCache].slice(-4));
+    return c;
+  })().finally(() => wxBusy.delete(key)));
+  return wxBusy.get(key);
+}
+async function forecastAt(lat, lon, time) {
+  let c = wxCache.get(wxKey(lat, lon));
+  const age = c ? Date.now() - c.t : Infinity;
+  if (age > 3 * 3600000) { try { c = await wxLoad(lat, lon); } catch (e) { if (!c) throw e; } }
+  else if (age > 30 * 60000) wxLoad(lat, lon).catch(() => {});
+  return c ? wxPick(c, time) : null;
+}
+function wxPick(c, time) {
   const t = time.getTime();
   if (t < c.ts[0] - 3600000 || t > c.ts[c.ts.length - 1] + 3600000) return null;
   let i = 0;

@@ -105,10 +105,11 @@ function hoursNow(h, now = new Date()) {
 
 async function fetchShops(here, radius) {
   const q = `[out:json][timeout:25];nwr["shop"~"^(supermarket|convenience|discount|general|department_store|wholesale)$"](around:${radius},${here.lat.toFixed(5)},${here.lon.toFixed(5)});out center tags 300;`;
-  const r = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  const d = await r.json();
-  return (d.elements || []).map((e) => {
+  const d = await overpass(q);
+  return shopList(d.elements || [], here);
+}
+function shopList(els, here) {
+  return els.map((e) => {
     const t = e.tags || {};
     const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
     if (lat == null) return null;
@@ -124,28 +125,56 @@ async function fetchShops(here, radius) {
   }).filter(Boolean).filter((s) => s.brand || s.tags.name).sort((a, b) => a.dist - b.dist);
 }
 
+// zapamiętane sklepy: lista jest gotowa od startu aplikacji, sieć tylko ją odświeża
+const SHOP_TAGS = ['brand', 'name', 'operator', 'shop', 'opening_hours', 'addr:street', 'addr:place', 'addr:housenumber', 'addr:city'];
+function saveShops() {
+  store.set('shops', { at: shops.at, here: shops.here, els: shops.list.slice(0, 120).map((s) => ({ type: '', id: s.id, lat: s.lat, lon: s.lon, tags: Object.fromEntries(SHOP_TAGS.filter((k) => s.tags[k]).map((k) => [k, s.tags[k]])) })) });
+}
+function redistShops() {
+  const p = state.here || shops.here;
+  if (p) { shops.list.forEach((s) => { s.dist = haversine(p, s); }); shops.list.sort((a, b) => a.dist - b.dist); }
+}
+{
+  const c = store.get('shops', null);
+  if (c && c.here && c.els) Object.assign(shops, { list: shopList(c.els, c.here), at: c.at, here: c.here });
+}
+const shopsNear = (p, d) => shops.list.length && shops.here && haversine(shops.here, p) < d;
+const shopsFresh = (p) => shopsNear(p, 1000) && Date.now() - shops.at < 24 * 3600000;
+
 async function loadShops(force) {
-  const here = state.here || (state.map ? { lat: state.map.getCenter().lat, lon: state.map.getCenter().lng } : null);
+  const here = state.here || lastPos || (state.map ? { lat: state.map.getCenter().lat, lon: state.map.getCenter().lng } : null);
   if (!here) { $('#shops-sub').textContent = 'Włącz lokalizację, żeby znaleźć sklepy'; return; }
-  if (!force && shops.list.length && shops.here && haversine(shops.here, here) < 300 && Date.now() - shops.at < 15 * 60000) { renderShops(); return; }
+  const have = shopsNear(here, 6000);
+  if (have) { renderShops(); updateShopsEntry(); if (!force && shopsFresh(here)) return; }
+  if (shops.busy && !force) { if (!have) shopsWait(); return; }
   const req = ++shops.req;
   shops.busy = true;
-  $('#shops-sub').textContent = 'Szukam sklepów…';
-  if (!shops.list.length) $('#shops-list').innerHTML = '<div class="empty"><span class="spinner"></span>Szukam sklepów w pobliżu…</div>';
+  if (!have) shopsWait();
+  const put = (list, at) => {
+    Object.assign(shops, { list, at, here: { lat: here.lat, lon: here.lon } });
+    renderShops(); updateShopsEntry();
+  };
   try {
     let list = await fetchShops(here, 3000);
-    // na wsi sklepów jest mało – szukamy dalej
-    if (list.filter((s) => s.brand).length < 4) list = await fetchShops(here, 12000);
     if (req !== shops.req) return;
-    Object.assign(shops, { list, at: Date.now(), here: { lat: here.lat, lon: here.lon } });
-    renderShops();
-    updateShopsEntry();
+    // na wsi sklepów jest mało – najbliższe pokazujemy już teraz i szukamy dalej
+    if (list.filter((s) => s.brand).length < 4) {
+      if (list.length && !have) put(list, 0);
+      try { list = await fetchShops(here, 12000); } catch (e) { if (!list.length) throw e; }
+      if (req !== shops.req) return;
+    }
+    put(list, Date.now());
+    if (list.length) saveShops();
   } catch {
-    if (req !== shops.req) return;
+    if (req !== shops.req || have) return;
     $('#shops-sub').textContent = 'Nie udało się pobrać sklepów';
     $('#shops-list').innerHTML = '<div class="empty">Nie udało się pobrać sklepów.<br><button class="btn secondary small" id="shops-retry">Spróbuj ponownie</button></div>';
     $('#shops-retry')?.addEventListener('click', () => loadShops(true));
-  } finally { shops.busy = false; }
+  } finally { if (req === shops.req) shops.busy = false; }
+}
+function shopsWait() {
+  $('#shops-sub').textContent = 'Szukam sklepów…';
+  $('#shops-list').innerHTML = '<div class="empty"><span class="spinner"></span>Szukam sklepów w pobliżu…</div>';
 }
 
 /* ---------------- Widok ---------------- */
@@ -161,6 +190,7 @@ const travel = (m) => {
 };
 
 function renderShops() {
+  redistShops();
   const all = shops.list;
   const present = new Set(all.map((s) => s.brand && s.brand.k).filter(Boolean));
   const chips = [['all', 'Wszystkie'], ['open', 'Otwarte teraz'], ...SHOP_BRANDS.filter((b) => present.has(b.k)).sort((a, b) => {

@@ -169,4 +169,8 @@ function wxShow() {
   $('#weather').hidden = false;
   homeWx(w.code, w.day);
 }
+if (!state.wx) { // ostatnia znana pogoda od razu, świeża za chwilę
+  const w = store.get('wx', null);
+  if (w && Date.now() - w.at < 2 * 3600000) state.wx = { code: w.code, day: w.day, t: w.t };
+}
 if (state.wx) wxShow();

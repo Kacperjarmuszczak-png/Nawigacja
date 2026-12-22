@@ -8,7 +8,7 @@
 const CAP = { tap: null, from: {}, pop: null };
 const CAP_SRC = '#ti-search, #ti-settings, #ti-wx, .ti-chip, .fab';
 const CAP_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)'; // krzywa paneli iOS: szybki start, długie wyhamowanie, bez odbicia
-const CAP_IN = 680, CAP_OUT = 480;
+const CAP_IN = 520, CAP_OUT = 400;
 const capCalm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const capGlass = (el) => el.matches('.ti-search, .ti-btn, .ti-wx, .ti-chip');
 
@@ -32,7 +32,7 @@ const capBig = (el) => ({ transform: 'translate(0px, 0px) scale(1)', clipPath: `
 
 // treść okna (bez samego szkła) pojawia się lub gaśnie
 function capBody(el, show) {
-  const o = show ? { duration: 260, delay: 130, easing: 'ease-out', fill: 'backwards' } : { duration: 150, easing: 'ease-out', fill: 'forwards' };
+  const o = show ? { duration: 140, delay: 30, easing: 'ease-out', fill: 'backwards' } : { duration: 150, easing: 'ease-out', fill: 'forwards' };
   [...el.children].forEach((c) => c.animate([{ opacity: show ? 0 : 1 }, { opacity: show ? 1 : 0 }], o));
 }
 // ikona i napis kapsułki na osobnej warstwie nad oknem
@@ -159,13 +159,19 @@ function capLiveToggle(show) {
 
 /* ---- pogoda: teraz i najbliższe godziny ---- */
 $('#ti-wx').addEventListener('click', () => {
-  const w = state.wx || {}, h = state.here;
-  const box = capPop($('#ti-wx'), 'Pogoda', `<div class="cw-now">${wxIcon(w.code, w.day)}<b>${$('#weather-t').textContent}</b><span>${escapeHtml(WX_DESC(w.code))}<small>teraz, w Twojej okolicy</small></span></div><div class="cw-h">${'<div class="cw-i"><small>–</small><i></i><b>–</b></div>'.repeat(6)}</div>`);
-  if (!box || !h) return;
+  const w = state.wx || {}, h = state.here || lastPos;
   const at = [...Array(6)].map((_, i) => { const d = new Date(Date.now() + (i + 1) * 3600000); d.setMinutes(0, 0, 0); return d; });
-  forecastAt(h.lat, h.lon, at[0]).then(() => Promise.all(at.map((d) => forecastAt(h.lat, h.lon, d)))).then((L) => {
-    box.querySelector('.cw-h').innerHTML = L.map((x, i) => (x ? `<div class="cw-i"><small>${at[i].getHours()}:00</small>${wxIcon(x.code, x.day)}<b>${x.temp}°</b><small class="cw-p">${x.pop >= 20 ? x.pop + '%' : ''}</small></div>` : '')).join('');
-  }).catch(() => { const e = box.querySelector('.cw-h'); e.className = 'cw-e'; e.textContent = 'Nie udało się pobrać prognozy na kolejne godziny.'; });
+  const hours = (c) => at.map((d) => {
+    const x = c && wxPick(c, d);
+    return `<div class="cw-i"><small>${d.getHours()}:00</small>${x ? wxIcon(x.code, x.day) : '<i></i>'}<b>${x ? x.temp + '°' : '–'}</b><small class="cw-p">${x && x.pop >= 20 ? x.pop + '%' : ''}</small></div>`;
+  }).join('');
+  const have = h && wxCache.get(wxKey(h.lat, h.lon)); // zapisana prognoza: godziny są od pierwszej klatki
+  const box = capPop($('#ti-wx'), 'Pogoda', `<div class="cw-now">${wxIcon(w.code, w.day)}<b>${$('#weather-t').textContent}</b><span>${escapeHtml(WX_DESC(w.code))}<small>teraz, w Twojej okolicy</small></span></div><div class="cw-h">${hours(have)}</div>`);
+  if (!box || !h || (have && Date.now() - have.t < 30 * 60000)) return;
+  wxLoad(h.lat, h.lon).then((c) => { if (c) box.querySelector('.cw-h').innerHTML = hours(c); else throw 0; }).catch(() => {
+    if (have) return;
+    const e = box.querySelector('.cw-h'); e.className = 'cw-e'; e.textContent = 'Nie udało się pobrać prognozy na kolejne godziny.';
+  });
 });
 
 /* ---- ulubione ---- */

@@ -301,8 +301,7 @@ let transitReq = 0;
 let lastItins = [];
 
 // walk: ile wolno dojść do przystanku (s). Domyślne 15 min w MOTIS gubi połączenia z przedmieść i wsi
-async function fetchTransitOnce(time, walk, cursor) {
-  const from = origin(), to = state.dest;
+async function fetchTransitOnce(time, walk, cursor, from, to) {
   const p = new URLSearchParams({
     fromPlace: `${from.lat},${from.lon}`,
     toPlace: `${to.lat},${to.lon}`,
@@ -316,20 +315,19 @@ async function fetchTransitOnce(time, walk, cursor) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
-async function fetchTransit(time) {
-  const from = origin(), to = state.dest;
+async function fetchTransit(time, from = origin(), to = state.dest) {
   // daleko do przystanku (wieś, przedmieścia): pozwalamy dojść pieszo do 1,5 h,
   // np. z Radłowa na stację Ostrów Wielkopolski
   let data, walk = 1800;
   for (walk of [1800, 3600, 5400]) {
-    data = await fetchTransitOnce(time, walk);
+    data = await fetchTransitOnce(time, walk, null, from, to);
     if ((data.itineraries || []).length) break;
   }
   let raw = data.itineraries || [];
   const directRaw = data.direct || [];
   // za mało wyników – dociągamy kolejne strony (późniejsze odjazdy)
   for (let k = 0; k < 2 && raw.length < 4 && data.nextPageCursor && !state.arriveBy; k++) {
-    try { data = await fetchTransitOnce(time, walk, data.nextPageCursor); raw = raw.concat(data.itineraries || []); } catch { break; }
+    try { data = await fetchTransitOnce(time, walk, data.nextPageCursor, from, to); raw = raw.concat(data.itineraries || []); } catch { break; }
   }
   let list = raw.map(parseItinerary).filter((i) => i.legs.length);
   // „od godziny”: nic wcześniejszego niż wybrana pora (zapas 1 min)
@@ -369,6 +367,18 @@ function itLoop(it, dest) {
   return false;
 }
 
+// ostatnie wyniki „teraz”: ta sama trasa pokazuje się od razu i odświeża się w tle
+const PLANS = new Map();
+const planKey = (a, b) => [a.lat.toFixed(3), a.lon.toFixed(3), b.lat.toFixed(4), b.lon.toFixed(4), state.filter || 'all'].join();
+function planSave(k, v) { PLANS.delete(k); PLANS.set(k, { t: Date.now(), v }); if (PLANS.size > 6) PLANS.delete(PLANS.keys().next().value); }
+function planCached(k) {
+  const c = PLANS.get(k);
+  if (!c) return null;
+  if (!c.v.list.length) return Date.now() - c.t < 30 * 60000 ? c.v : null;
+  const list = c.v.list.filter((it) => leaveTime(it) > Date.now());
+  return Date.now() - c.t < 10 * 60000 && list.length ? { ...c.v, list } : null;
+}
+
 async function planTransit() {
   const req = ++transitReq;
   const when = state.when || new Date();
@@ -376,14 +386,23 @@ async function planTransit() {
   $('#tr-list').innerHTML = `<div class="empty"><span class="spinner"></span>Szukam połączeń…</div>`;
   showSheet('#sheet-transit');
   if (origin().approx) toast('Brak GPS — start ze środka mapy');
-  try {
-    const { list, direct, walkBetter } = await fetchTransit(when);
-    if (req !== transitReq) return;
+  const key = state.when || state.arriveBy || origin().approx ? '' : planKey(origin(), state.dest);
+  const sig = (v) => [...v.list, ...(v.list.length ? [] : v.direct)].map((i) => +i.start + '-' + +i.end + '-' + i.legs.map((l) => (l.line || '') + (l.depDelay || '')).join()).join('|');
+  const show = ({ list, direct, walkBetter }) => {
     lastItins = list.length ? list : direct;
     renderTransitList(lastItins, !list.length && direct.length, walkBetter);
     if (lastItins[0]) { setTransitOnMap(lastItins[0]); fitTrip(lastItins[0]); }
-  } catch (e) {
+  };
+  const c = key && planCached(key);
+  if (c) show(c);
+  try {
+    const v = await fetchTransit(when);
+    if (key) planSave(key, v);
     if (req !== transitReq) return;
+    // świeże wyniki podmieniamy tylko, gdy coś się zmieniło i lista nadal jest otwarta
+    if (!c || (sig(c) !== sig(v) && sheetOpen('#sheet-transit') && !state.trip)) show(v);
+  } catch (e) {
+    if (req !== transitReq || c) return;
     console.warn(e);
     $('#tr-list').innerHTML = `<div class="empty">Nie udało się pobrać połączeń.<br><button class="btn secondary small" id="tr-retry">Spróbuj ponownie</button></div>`;
     $('#tr-retry').addEventListener('click', planTransit);
