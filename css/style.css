@@ -2121,3 +2121,5 @@ body.home-mini:not(.navigating) .toast { top: calc(var(--safe-t) + 124px); }
 .trn-stop:disabled { opacity: 0.45; }
 .trn-stop small:empty { display: none; }
 .vp-on { width: 100%; margin-top: 10px; }
+/* w podróży komunikat pojawia się od razu pod górną wyspą – nie przelatuje po niej */
+body.tracking:not(.navigating) .toast:not(.show) { transform: translate(-50%, 10px); }

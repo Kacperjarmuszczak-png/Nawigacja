@@ -550,6 +550,7 @@ function trkOverview() {
   m.jumpTo(save);
   m.setPadding(pd);
   m.jumpTo({ center: save.center });
+  TRK.ov = performance.now() + 1300; TRK.ovMoved = false;
   if (c2) m.easeTo({ center: [c2.lng, c2.lat], zoom: z, bearing: 0, pitch: 0, duration: 1200, easing: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2) });
 }
 $('#trk-top').addEventListener('click', trkOverview);
@@ -566,22 +567,25 @@ $('#trk-big').addEventListener('click', trkOverview);
 
 /* ---------- Mapa główna: ja zawsze na środku między górną wyspą a kartą ---------- */
 
-function trkPadding() {
+function trkPadding(dry) {
   const map = state.map;
   if (!map) return;
   let p = { top: 0, bottom: 0, left: 0, right: 0 };
   if (TRK.on && !document.body.classList.contains('planning')) {
     const top = $('#trk-top'), card = TRK.min ? $('#trk-cap') : $('#trk'), ask = $('#trk-ask');
     const H = map.getContainer().getBoundingClientRect();
-    const tr = top.hidden ? null : top.getBoundingClientRect();
-    let cTop = card.getBoundingClientRect();
+    // miejsce z układu, nie z chwilowego położenia w trakcie animacji wjazdu
+    const box = (e) => (e.offsetHeight ? { top: e.offsetTop, bottom: e.offsetTop + e.offsetHeight, height: e.offsetHeight } : { height: 0 });
+    const tr = top.hidden ? null : box(top);
+    let cTop = box(card);
     cTop = cTop.height ? cTop.top : H.bottom;
     if (!ask.hidden && !ask.classList.contains('off')) { const a = ask.getBoundingClientRect(); if (a.height) cTop = Math.min(cTop, a.top); }
     p.top = Math.max(0, Math.round((tr && tr.height ? tr.bottom : H.top) - H.top));
     p.bottom = Math.max(0, Math.round(H.bottom - cTop));
   }
   const c = map.getPadding();
-  if (Math.abs(c.top - p.top) > 3 || Math.abs(c.bottom - p.bottom) > 3 || c.left || c.right) map.setPadding(p);
+  if (Math.abs(c.top - p.top) > 3 || Math.abs(c.bottom - p.bottom) > 3 || c.left || c.right) { if (dry) return true; map.setPadding(p); }
+  return false;
 }
 function trkZoom(ph) { return ph && ph.kind === 'ride' ? 14 : 16.5; }
 function trkFollow(fly) {
@@ -607,6 +611,13 @@ function trkPos() {
 function trkCamera() {
   const map = state.map;
   if (!map) return;
+  // podgląd całej trasy: setPadding przerywa ruch kamery, więc czekamy do końca,
+  // a gdy karta w tym czasie urosła – dosuwamy widok jeszcze raz
+  if (!state.follow && TRK.ov) {
+    if (performance.now() < TRK.ov) return;
+    TRK.ov = 0;
+    if (trkPadding(true) && !TRK.ovMoved) { const dt = TRK.dragT; trkOverview(); TRK.dragT = dt; return; }
+  }
   trkPadding();
   if (!state.follow) {
     // po przesunięciu mapy palcem wraca do śledzenia po 15 s
@@ -628,7 +639,7 @@ function trkCamera() {
 }
 setTimeout(function hookDrag() {
   if (!state.map) return setTimeout(hookDrag, 300);
-  state.map.on('dragstart', () => { if (TRK.on) TRK.dragT = performance.now(); });
+  state.map.on('dragstart', () => { if (TRK.on) { TRK.dragT = performance.now(); TRK.ovMoved = true; } });
 }, 300);
 
 function trkLoop() {

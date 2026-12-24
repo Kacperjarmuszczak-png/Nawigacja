@@ -182,13 +182,17 @@ let toastTimer;
 // :active na iPhonie działa dopiero z nasłuchem dotyku (animacja wciśnięcia)
 document.addEventListener('touchstart', () => {}, { passive: true });
 
+// w trakcie podróży komunikat zawsze pod górną wyspą. Miejsce liczy się z układu (bez animacji wjazdu)
+// i poprawia się, gdy wyspa urośnie już po pokazaniu komunikatu.
+function toastPlace() {
+  const top = $('#trk-top'), h = top && !top.hidden ? top.offsetHeight : 0;
+  $('#toast').style.top = h ? top.offsetTop + h + 10 + 'px' : '';
+}
+if (window.ResizeObserver) new ResizeObserver(toastPlace).observe($('#trk-top'));
 function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
-  // w trakcie podróży komunikat tuż pod paskiem postępu (nie pod Dynamic Island)
-  const top = document.body.classList.contains('tracking') && $('#trk-top');
-  const r = top && !top.hidden ? top.getBoundingClientRect() : null;
-  t.style.top = r && r.height ? Math.round(r.bottom + 8) + 'px' : '';
+  toastPlace();
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
