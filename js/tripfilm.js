@@ -182,6 +182,13 @@ function tfProgress(d) {
   const A = TRK.anchors, it = TRK.it;
   const t0 = it.start.getTime(), T = Math.max(1, it.end.getTime() - t0);
   if (!A || !A.length) return clamp(d / Math.max(1, TRK.route.total), 0, 1);
+  // droga pieszo zmieniona w trakcie: pasek idzie dalej od miejsca, w którym był
+  const w = it.legs.findIndex((l) => l.p0 != null && l.walk);
+  if (w >= 0) {
+    const s = TRK.route.steps, i0 = s.filter((x) => x.type === 'alight' && x.leg < w).pop(), i1 = s.find((x) => x.type === 'board' && x.leg > w);
+    const a = i0 ? i0.at : 0, b = i1 ? i1.at : TRK.route.total, pe = i1 ? clamp((it.legs[i1.leg].start - t0) / T, 0, 1) : 1, l = it.legs[w];
+    if (d >= a && d < b) return l.p0 + Math.max(0, pe - l.p0) * (d - a) / (b - a);
+  }
   // czas z rozkładu, w którym jest się w tym miejscu trasy
   let tt = A[A.length - 1][0];
   for (let k = 1; k < A.length; k++) {
