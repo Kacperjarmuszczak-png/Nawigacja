@@ -9,8 +9,9 @@
 const RO = { busy: false, k: -1, it: null, msg: '', next: 0, req: 0, back: null, past: 0, last: null };
 const RO_STOPS = 4; // tyle kolejnych stacji porównujemy
 
-async function roPlan(p, to, at) {
+async function roPlan(p, to, at, m) {
   const q = new URLSearchParams({ fromPlace: p.stopId || `${p.lat},${p.lon}`, toPlace: `${to.lat},${to.lon}`, time: new Date(at).toISOString(), maxPostTransitTime: '1800', maxDirectTime: '3600' });
+  if (m) q.set('minTransferTime', String(m));
   const r = await fetch(`${TRANSITOUS}?${q}`);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
@@ -32,14 +33,16 @@ async function roFind(leg, to, sim) {
     const s = t.pts[k], ride = trnRide(t, k);
     Object.assign(ride, { mode: leg.mode, color: leg.color, line: leg.line, headsign: ride.headsign || leg.headsign });
     if (haversine(s, to) < 250) return [finishItin([ride])];
-    let d;
-    try { /* 4 min na przejście na inny peron */ d = await roPlan(s, to, t.arr[k] + 240000); } catch { fail++; return []; }
-    const keep = state.dest; state.dest = to; // nazwa ostatniego odcinka
-    try {
+    const build = (d) => {
+     const keep = state.dest; state.dest = to; // nazwa ostatniego odcinka
+     try {
       return [...(d.itineraries || []), ...(d.direct || [])]
         .filter((x) => x.legs && x.legs.length && !x.legs.some((l) => l.tripId && l.tripId === leg.tripId))
         .map((x) => { const L = parseItinerary(x), y = isSettlement(to) ? snapToStation(L, to, s) : L; return Object.assign(finishItin([ride, ...y.legs]), { station: y.station || null }); });
-    } finally { state.dest = keep; }
+     } finally { state.dest = keep; }
+    };
+    // tylko połączenia, na które naprawdę zdążysz przejść z peronu na peron
+    try { return (await xferFit((m) => roPlan(s, to, t.arr[k] + Math.max(1, m) * 60000, m), build)).list.filter(xferOk); } catch { fail++; return []; }
   }));
   const L = all.flat().filter((x) => !x.legs.some((l) => l.cancelled));
   if (!L.length) throw new Error(fail ? 'sieć' : 'brak');

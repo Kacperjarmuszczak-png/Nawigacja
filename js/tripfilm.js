@@ -51,7 +51,9 @@ function tfAfter(it, b) {
   const walk = rest[0] && rest[0].walk ? rest[0] : null;
   const next = rest.find((l) => !l.walk);
   const wm = walk ? Math.max(1, Math.round(walk.dur / 60)) : 0;
-  if (next) return `<div class="tf-box tf-row">${tfWb()}<span class="tf-f">${walk ? `Potem ${wm} min do: ${tfE(tfBase(next.from.name))}` : `Potem przesiadka: ${tfE(tfBase(next.from.name))}`}</span>${tfBd(next)}<b>${fmtClock(next.start)}</b></div>`;
+  const x = next && xferList(it.legs).find((q) => it.legs[q.i] === next);
+  const tight = x && x.have < x.need ? `<div class="tf-rule tf-late">${tfIc('bell', '#ff9f9a', 14)}<span>Krótka przesiadka: masz ${Math.max(0, x.have)} min, potrzeba ok. ${x.need} min</span></div>` : '';
+  if (next) return `<div class="tf-box tf-row">${tfWb()}<span class="tf-f">${walk ? `Potem ${wm} min do: ${tfE(tfBase(next.from.name))}` : `Potem przesiadka: ${tfE(tfBase(next.from.name))}`}</span>${tfBd(next)}<b>${fmtClock(next.start)}</b></div>${tight}`;
   return `<div class="tf-box tf-row">${tfWb()}<span class="tf-f">${walk ? `Potem ${wm} min pieszo do celu` : 'Potem jesteś u celu'}</span>${tfIc('flag', '#30d158', 18)}<b>${fmtClock(it.end)}</b></div>`;
 }
 

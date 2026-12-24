@@ -309,10 +309,8 @@ async function trnTo(dest) {
     const k = t.cur + 1, s = t.pts[k];
     // plan od najbliższej stacji na godzinę przyjazdu: może zostać w tym pociągu albo przesiąść się od razu
     const p = new URLSearchParams({ fromPlace: s.stopId || `${s.lat},${s.lon}`, toPlace: `${dest.lat},${dest.lon}`, time: new Date(Math.max(Date.now(), t.arr[k])).toISOString(), maxPostTransitTime: '1800', maxDirectTime: '3600' });
-    const r = await fetch(`${TRANSITOUS}?${p}`);
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
-    if (req !== TRN.optReq || !TRN.trip) return;
+    const t1 = Math.max(Date.now(), t.arr[k]);
+    const build = (d) => {
     const out = [], keep = state.dest;
     state.dest = dest; // nazwa ostatniego odcinka
     try {
@@ -325,6 +323,15 @@ async function trnTo(dest) {
         out.push(Object.assign(finishItin(legs), { onboard: true, off: t.pts[j].name }));
       }
     } finally { state.dest = keep; }
+    return out;
+    };
+    const { list: out } = await xferFit(async (m) => {
+      if (m) { p.set('minTransferTime', String(m)); p.set('time', new Date(t1 + m * 60000).toISOString()); }
+      const r = await fetch(`${TRANSITOUS}?${p}`);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }, build);
+    if (req !== TRN.optReq || !TRN.trip) return;
     // zostają tylko sensowne: żadna inna nie jest zarazem szybsza i z mniejszą liczbą przesiadek
     const L = out.filter((x) => !x.legs.some((l) => l.cancelled)).sort((a, b) => a.end - b.end || a.transfers - b.transfers)
       .filter((x, i, A) => !A.slice(0, i).some((y) => y.transfers <= x.transfers)).slice(0, 4);

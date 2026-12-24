@@ -25,7 +25,7 @@ async function ltFind(leg, h, to, left) {
   let cur = null;
   for (let k = 0; k < 3; k++) {
     const d = await get(cur);
-    let L = (d.itineraries || []).map(parseItinerary).filter((i) => i.legs.length && i.firstRide && !i.legs.some((l) => l.cancelled) && !i.legs.some(same) && !itLoop(i, to));
+    let L = (d.itineraries || []).map(parseItinerary).filter((i) => i.legs.length && i.firstRide && !i.legs.some((l) => l.cancelled) && !i.legs.some(same) && !itLoop(i, to) && xferOk(i));
     L = L.filter((i) => {
       const s = (w) => i.legs.reduce((a, l) => a + (l.walk === w ? l.dur : 0), 0);
       return !(s(false) < 300 && s(true) > 900);

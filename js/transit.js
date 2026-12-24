@@ -130,7 +130,8 @@ function parseItinerary(it) {
       mode: mk,
       walk: mk === 'walk',
       from: { name: placeName(l.from, false), lat: l.from.lat, lon: l.from.lon },
-      to: { name: placeName(l.to, true), lat: l.to.lat, lon: l.to.lon },
+      to: { name: placeName(l.to, true), lat: l.to.lat, lon: l.to.lon, id: l.to.stopId || null, track: l.to.track || l.to.scheduledTrack || '' },
+      lvl: [l.from.level ?? null, l.to.level ?? null], stay: !!l.interlineWithPreviousLeg,
       start, end, sched, endSched,
       delay: Math.round((start - sched) / 60000),
       delayEnd: Math.round((end - endSched) / 60000),
@@ -155,7 +156,61 @@ function parseItinerary(it) {
       coords: legCoords(l),
     };
   });
+  // rozkład wpisuje na przejście 2 min nawet na 400 m – pokazujemy prawdziwy czas marszu
+  legs.forEach((l, i) => {
+    const b = legs[i + 1];
+    if (!l.walk || !i || !b || b.walk) return;
+    if (l.dist) l.dur = Math.max(60, l.dist / TF_MPM * 60);
+    l.end = new Date(Math.min(+l.start + l.dur * 1000, Math.max(+l.start, +b.start)));
+  });
   return finishItin(legs, it);
+}
+
+/* ---------------- Czy naprawdę zdążysz się przesiąść ---------------- */
+
+const platOf = (t) => String(t || '').split(/\s*t\.\s*/)[0].trim().toLowerCase();
+// ile minut trzeba na przejście z pojazdu a do pojazdu b (w = odcinki piesze między nimi)
+function xferNeed(a, w, b) {
+  if (b.stay || (a.tripId && a.tripId === b.tripId)) return 0; // zostajesz w tym samym pojeździe
+  const rail = a.mode === 'rail', d0 = haversine(a.to, b.from), len = w.reduce((s, l) => s + (l.dist || 0), 0);
+  const samePlat = platOf(a.to.track) && platOf(a.to.track) === platOf(b.track) && d0 < 250 && len < 60;
+  if ((a.to.id && a.to.id === b.fromId) || samePlat) return rail ? 2 : 1; // ten sam peron lub przystanek
+  // droga między peronami prowadzi schodami i tunelem, więc jest dłuższa niż w linii prostej
+  const lv = w.some((l) => l.lvl && l.lvl[0] != null && l.lvl[1] != null && l.lvl[0] !== l.lvl[1]);
+  const stairs = lv || a.mode === 'metro' || b.mode === 'metro' || (rail && b.mode === 'rail');
+  return Math.max(len, d0 * 1.4) / TF_MPM + (rail ? 1 : 0.5) + (stairs ? 1 : 0);
+}
+// wszystkie przesiadki połączenia: ile masz i ile potrzebujesz (minuty)
+function xferList(legs) {
+  const out = [];
+  let p = -1;
+  legs.forEach((l, i) => {
+    if (l.walk) return;
+    if (p >= 0) out.push({ i, need: Math.ceil(xferNeed(legs[p], legs.slice(p + 1, i), l) - 0.05), have: Math.floor((l.start - legs[p].end) / 60000 + 0.01) });
+    p = i;
+  });
+  return out;
+}
+const xferOk = (it) => xferList(it.legs).every((x) => x.have >= x.need);
+// pytamy o połączenia; gdy na którąś przesiadkę nie da się zdążyć, pytamy jeszcze raz z większym zapasem.
+// ask(min) – zapytanie z najkrótszą przesiadką min, build(d) – lista { legs, … }
+async function xferFit(ask, build) {
+  const all = [], ok = [];
+  let first = null, m = 0;
+  for (let k = 0; k < 3; k++) {
+    let d;
+    try { d = await ask(m); } catch (e) { if (!first) throw e; break; }
+    first = first || d;
+    const L = build(d), bad = L.filter((x) => !xferOk(x));
+    all.push(...L); ok.push(...L.filter((x) => !bad.includes(x)));
+    // drugie pytanie tylko wtedy, gdy zamiast odrzuconego nie ma podobnego, realnego połączenia
+    const span = (x) => [+x.legs[0].start, +x.legs[x.legs.length - 1].end];
+    const lost = bad.filter((x) => { const [s, e] = span(x); return !ok.some((y) => { const [ys, ye] = span(y); return ys >= s - 600000 && ye <= e + 1200000; }); });
+    const need = Math.min(25, Math.max(0, ...lost.flatMap((x) => xferList(x.legs).filter((q) => q.have < q.need).map((q) => q.need))));
+    if (need <= m) break;
+    m = need;
+  }
+  return { d: first, list: ok.length ? ok : all, tight: !ok.length && all.length > 0 };
 }
 
 function finishItin(legs, it = {}) {
@@ -311,9 +366,13 @@ async function fetchTransitOnce(time, walk, cursor, from, to) {
   });
   if (cursor) p.set('pageCursor', cursor);
   if (FILTER_MODES[state.filter]) p.set('transitModes', FILTER_MODES[state.filter]);
-  const r = await fetch(`${TRANSITOUS}?${p}`);
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.json();
+  const x = await xferFit(async (m) => {
+    if (m) p.set('minTransferTime', String(m));
+    const r = await fetch(`${TRANSITOUS}?${p}`);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }, (d) => (d.itineraries || []).map((raw) => ({ raw, legs: parseItinerary(raw).legs })));
+  return { ...x.d, itineraries: x.list.map((i) => i.raw) };
 }
 async function fetchTransit(time, from = origin(), to = state.dest) {
   // daleko do przystanku (wieś, przedmieścia): pozwalamy dojść pieszo do 1,5 h,
@@ -599,12 +658,15 @@ function renderTimeline(it) {
   const row = (cls, time, body, color) =>
     rows.push(`<div class="tl-row ${cls}" style="--c:${color || 'var(--faint)'}"><div class="tl-time">${time || ''}</div><div class="tl-rail"><i></i></div><div class="tl-body">${body}</div></div>`);
 
+  const xf = new Map(xferList(it.legs).map((x) => [x.i, x]));
   it.legs.forEach((l, i) => {
     const prev = it.legs[i - 1];
     if (i === 0) row('place start', fmtClock(l.start), `<b>${escapeHtml(l.from.name)}</b>${l.walk && it.firstRide ? '<div class="muted small">wyjście</div>' : ''}`, l.walk ? MODE_COLORS.walk : l.color);
     if (prev) {
       const wait = Math.round((l.start - prev.end) / 60000);
-      if (wait >= 1 && !l.walk) row('wait', '', `<span class="muted">Czekaj ${wait} min</span>`, MODE_COLORS.walk);
+      const x = !l.walk && xf.get(i);
+      if (x && x.need) row('wait', '', x.have >= x.need ? `<span class="muted">Przesiadka: masz ${x.have} min, potrzebujesz ok. ${x.need} min</span>` : `<div class="warn-note">Możesz nie zdążyć: masz ${Math.max(0, x.have)} min, potrzebujesz ok. ${x.need} min</div>`, MODE_COLORS.walk);
+      else if (wait >= 1 && !l.walk) row('wait', '', `<span class="muted">Czekaj ${wait} min</span>`, MODE_COLORS.walk);
     }
     if (l.walk) {
       const m = Math.max(1, Math.round(l.dur / 60));
