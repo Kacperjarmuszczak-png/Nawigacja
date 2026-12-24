@@ -318,10 +318,15 @@ async function fetchTransitOnce(time, walk, cursor, from, to) {
 async function fetchTransit(time, from = origin(), to = state.dest) {
   // daleko do przystanku (wieś, przedmieścia): pozwalamy dojść pieszo do 1,5 h,
   // np. z Radłowa na stację Ostrów Wielkopolski
-  let data, walk = 1800;
-  for (walk of [1800, 3600, 5400]) {
-    data = await fetchTransitOnce(time, walk, null, from, to);
-    if ((data.itineraries || []).length) break;
+  // „coś jedzie” liczy się tylko w ciągu 5 h od wybranej pory: autobus za dwa dni (święta) nie może
+  // zasłonić dzisiejszego pociągu, do którego idzie się trochę dalej
+  const soon = (d) => (d.itineraries || []).some((i) => Math.abs(new Date(state.arriveBy ? i.endTime : i.startTime) - time) < 5 * 3600000);
+  let data = null, walk = 1800;
+  for (const w of [1800, 3600, 5400]) {
+    let d;
+    try { d = await fetchTransitOnce(time, w, null, from, to); } catch (e) { if (data) break; throw e; }
+    if (!data || soon(d) || !(data.itineraries || []).length) { data = d; walk = w; }
+    if (soon(d)) break;
   }
   let raw = data.itineraries || [];
   const directRaw = data.direct || [];
@@ -504,7 +509,7 @@ function renderTransitList(list, walkOnly, walkBetter) {
     const b = document.createElement('button');
     b.className = 'tr-card' + (i === 0 ? ' best' : '') + (it.legs.some((l) => l.cancelled) ? ' cancelled' : '');
     const fr = it.firstRide;
-    const dep = fr ? fr.start : it.start;
+    const dep = fr ? fr.start : it.start, rs = rideSpan(it);
     const lt = leaveTime(it), leave = minsUntil(lt);
     const td = tripDelay(it);
     const cancelled = it.legs.some((l) => l.cancelled);
@@ -513,14 +518,15 @@ function renderTransitList(list, walkOnly, walkBetter) {
     b.innerHTML = `
       <div class="tr-top">
         <span class="tr-in" data-t="${dep.getTime()}">${countdown(dep)}</span>
-        <span class="tr-times">${fmtClock(it.start)} – ${fmtClock(it.end)}</span>
-        <span class="tr-dur"><b>${Math.round(it.dur / 60)}</b> min</span>
+        <span class="tr-times">${dayTag(rs.a)}${fmtClock(rs.a)} – ${fmtClock(rs.b)}</span>
+        <span class="tr-dur"><b>${rs.min}</b> min</span>
       </div>
       <div class="tr-chain">${chainHtml(it)}</div>
       <div class="tr-meta">
         ${fr ? `<span>z: <b>${escapeHtml(fr.from.name)}</b>${it.station ? ` → <b>${escapeHtml(it.station)}</b>` : ''}</span>` : '<span>Pieszo</span>'}
         <span>${it.transfers ? `${it.transfers} ${it.transfers === 1 ? 'przesiadka' : it.transfers < 5 ? 'przesiadki' : 'przesiadek'}` : 'bez przesiadek'}</span>
         ${leave > 0 && fr && it.walkLead > 60000 ? `<span class="leave">wyjdź o <b>${fmtClock(lt)}</b></span>` : ''}
+        ${fr && it.end - rs.b > 60000 ? `<span>u celu <b>${fmtClock(it.end)}</b></span>` : ''}
         ${delay}
       </div>`;
     b.addEventListener('click', () => openTrip(it));
@@ -544,12 +550,21 @@ $('#tr-close').addEventListener('click', closeTrip);
 
 /* ---------------- Szczegóły połączenia ---------------- */
 
+// Godziny jak w rozkładzie: odjazd pierwszego i przyjazd ostatniego pojazdu.
+// Wyjście z domu i dojście pokazujemy osobno – inaczej wygląda to na inny pociąg.
+const dayTag = (d) => (d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short' }) + ' · '); // inny dzień niż dziś
+function rideSpan(it) {
+  const r = it.legs.filter((l) => !l.walk);
+  const a = r.length ? r[0].start : it.start, b = r.length ? r[r.length - 1].end : it.end;
+  return { a, b, min: Math.round((b - a) / 60000), txt: `${fmtClock(a)} → ${fmtClock(b)}`, from: r.length ? r[0].from.name : '', to: r.length ? r[r.length - 1].to.name : '' };
+}
+
 function openTrip(it) {
   state.trip = it;
-  $('#trip-title').textContent = `${fmtClock(it.start)} → ${fmtClock(it.end)}`;
-  const fr = it.firstRide;
-  const route = it.station && fr ? `${fr.from.name} → ${it.station}` : state.dest ? state.dest.name : '';
-  $('#trip-sub').textContent = `${Math.round(it.dur / 60)} min · ${it.transfers ? it.transfers + ' przes.' : 'bez przesiadek'} · ${route}`;
+  const fr = it.firstRide, rs = rideSpan(it);
+  $('#trip-title').textContent = rs.txt;
+  const route = fr ? `${dayTag(rs.a)}${rs.from} → ${rs.to}` : state.dest ? state.dest.name : '';
+  $('#trip-sub').textContent = `${rs.min} min${fr ? ' jazdy' : ''} · ${it.transfers ? it.transfers + ' przes.' : 'bez przesiadek'} · ${route}`;
   updateStatus();
   $('#trip-chain').innerHTML = chainHtml(it);
   renderTimeline(it);
@@ -586,7 +601,7 @@ function renderTimeline(it) {
 
   it.legs.forEach((l, i) => {
     const prev = it.legs[i - 1];
-    if (i === 0) row('place start', fmtClock(l.start), `<b>${escapeHtml(l.from.name)}</b>`, l.walk ? MODE_COLORS.walk : l.color);
+    if (i === 0) row('place start', fmtClock(l.start), `<b>${escapeHtml(l.from.name)}</b>${l.walk && it.firstRide ? '<div class="muted small">wyjście</div>' : ''}`, l.walk ? MODE_COLORS.walk : l.color);
     if (prev) {
       const wait = Math.round((l.start - prev.end) / 60000);
       if (wait >= 1 && !l.walk) row('wait', '', `<span class="muted">Czekaj ${wait} min</span>`, MODE_COLORS.walk);

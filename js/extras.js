@@ -287,7 +287,7 @@ function renderLeaveCard(it) {
   card.hidden = false;
   if (walkMin >= 1) {
     $('#leave-t').textContent = m >= 0 ? `Wyjdź o ${fmtClock(lt)}` : `Trzeba było wyjść o ${fmtClock(lt)}`;
-    $('#leave-s').textContent = `${m > 0 ? fmtIn(m) + ' · ' : ''}${walkMin} min pieszo na ${VEH[fr.mode]?.n?.toLowerCase() || 'przystanek'} ${fr.line}`;
+    $('#leave-s').textContent = `${m > 0 ? fmtIn(m) + ' · ' : ''}${walkMin} min pieszo, ${VEH[fr.mode]?.n?.toLowerCase() || 'odjazd'} ${fr.line} odjeżdża o ${fmtClock(fr.start)}`;
   } else {
     $('#leave-t').textContent = `Bądź na przystanku o ${fmtClock(fr.start)}`;
     $('#leave-s').textContent = `${m > 0 ? fmtIn(m) + ' · ' : ''}${fr.from.name}`;
@@ -346,7 +346,7 @@ async function autoRefresh() {
     await refreshRealtime(it);
     if (state.trip !== it || !sheetOpen('#sheet-trip')) return;
     const sc = $('#trip-scroll').scrollTop;
-    $('#trip-title').textContent = `${fmtClock(it.start)} → ${fmtClock(it.end)}`;
+    $('#trip-title').textContent = rideSpan(it).txt;
     renderTimeline(it);
     renderLeaveCard(it);
     $('#trip-scroll').scrollTop = sc;
