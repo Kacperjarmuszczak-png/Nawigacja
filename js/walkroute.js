@@ -22,6 +22,18 @@ function wrHeading(h) {
   return h.speed > 0.7 && h.heading != null && !isNaN(h.heading) ? h.heading : null;
 }
 
+// Możesz nie zdążyć (także bez zmiany drogi, gdy idziesz wolniej): mówimy raz,
+// a na karcie ostrzeżenie zostaje, dopóki brakuje czasu.
+function wrLateTxt(l) { return `Możesz nie zdążyć na ${l.line} o ${fmtClock(l.start)}.`; }
+function wrLate(ph) {
+  const by = tfShort(ph, TRK.d, trkNow());
+  if (by == null || by <= 0) { WR.lateT = 0; if (by == null || by < -2) WR.late = false; return; }
+  if (!WR.lateT) WR.lateT = Date.now();
+  if (WR.late || WR.busy || ph.leg.start.getTime() < trkNow() || Date.now() - WR.lateT < 6000) return;
+  WR.late = true;
+  speak(wrLateTxt(ph.leg));
+}
+
 async function wrFetch(h, to, dir) {
   const p = new URLSearchParams({ overview: 'full', geometries: 'geojson' });
   if (dir != null) p.set('bearings', `${Math.round(dir) % 360},50;`);
@@ -42,10 +54,11 @@ function wrLeg(ph) {
 
 function wrWatch() {
   if (!TRK.on || TRK.sim || document.hidden || !trkGps()) { WR.off = 0; return; }
-  if (WR.it !== TRK.it) Object.assign(WR, { it: TRK.it, off: 0, next: 0, told: 0, trail: [] });
+  if (WR.it !== TRK.it) Object.assign(WR, { it: TRK.it, off: 0, next: 0, told: 0, trail: [], late: false, lateT: 0 });
   const h = state.here;
   wrTrail(h);
   const ph = trkPhase(TRK.d, trkNow()), k = wrLeg(ph);
+  wrLate(ph);
   // przy samym przystanku GPS i drogi na peron są zbyt niedokładne
   if (k < 0 || h.speed > 4 || haversine(h, TRK.it.legs[k].to) < 120) { WR.off = 0; return; }
   if (trnOff(h, TRK.it.legs[k].coords).off < Math.max(28, (h.acc || 0) * 1.3)) { WR.off = 0; return; }
@@ -73,7 +86,7 @@ async function wrReroute(k, h) {
     l.from = { ...l.from, lat: now.lat, lon: now.lon };
     l.dist = 0;
     for (let i = 1; i < l.coords.length; i++) l.dist += haversine({ lat: l.coords[i - 1][1], lon: l.coords[i - 1][0] }, { lat: l.coords[i][1], lon: l.coords[i][0] });
-    l.dur = l.dist / 1.33; // jak na karcie: 80 m na minutę
+    l.dur = l.dist / TF_MPM * 60;
     it.legs.forEach((x) => { delete x.p0; });
     l.p0 = p0;
     l.start = new Date(); l.end = new Date(Date.now() + l.dur * 1000);
@@ -95,12 +108,13 @@ async function wrReroute(k, h) {
 }
 
 function wrTell(it, k, l) {
-  const f = fmtDist(l.dist), m = Math.max(1, Math.round(l.dist / 80)), n = it.legs.slice(k + 1).find((x) => !x.walk);
-  const late = n && l.end > n.start;
+  const f = fmtDist(l.dist), m = Math.max(1, Math.round(l.dist / TF_MPM)), ph = trkPhase(TRK.d, trkNow());
+  const late = (tfShort(ph, TRK.d, trkNow()) || 0) > 0 && ph.leg.start.getTime() > trkNow();
   // kolejne drobne zmiany drogi – po cichu; ostrzeżenie o spóźnieniu zawsze
-  if (Date.now() - WR.told < 90000 && !(late && !WR.late)) { WR.late = late; return; }
-  WR.told = Date.now(); WR.late = late;
-  speak(`Nowa trasa: ${f.v} ${f.u}, ${m} min.${late ? ` Możesz nie zdążyć na ${n.line} o ${fmtClock(n.start)}.` : ''}`);
+  if (Date.now() - WR.told < 90000 && !(late && !WR.late)) return;
+  WR.told = Date.now();
+  speak(`Nowa trasa: ${f.v} ${f.u}, ${m} min.${late && !WR.late ? ' ' + wrLateTxt(ph.leg) : ''}`);
+  if (late) WR.late = true;
 }
 
 setInterval(() => { try { wrWatch(); } catch (e) { console.warn(e); } }, 1000);

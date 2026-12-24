@@ -2123,3 +2123,6 @@ body.home-mini:not(.navigating) .toast { top: calc(var(--safe-t) + 124px); }
 .vp-on { width: 100%; margin-top: 10px; }
 /* w podróży komunikat pojawia się od razu pod górną wyspą – nie przelatuje po niej */
 body.tracking:not(.navigating) .toast:not(.show) { transform: translate(-50%, 10px); }
+/* ostrzeżenie: nie zdążysz dojść na odjazd */
+.tf-rule.tf-late { background: rgba(255, 69, 58, 0.2); color: #ffb3ae; }
+.tf-g.late { color: #ff8f88; }

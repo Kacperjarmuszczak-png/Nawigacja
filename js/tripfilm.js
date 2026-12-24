@@ -74,13 +74,26 @@ function tfHav(la1, lo1, la2, lo2) {
 
 /* ---------- Karta ---------- */
 
+// ile minut zabraknie, żeby dojść na odjazd (ujemne = zapas); w symulacji nie liczymy
+const TF_MPM = 75; // tempo marszu w metrach na minutę – to samo na karcie, w ostrzeżeniu i w nowej trasie
+function tfShort(ph, d, t) {
+  if (ph.kind !== 'walk' || TRK.sim || !trkGps()) return null;
+  return Math.ceil(Math.max(0, ph.board.at - d) / TF_MPM - (ph.leg.start.getTime() - t) / 60000);
+}
+function tfLateRow(ph, d, t) {
+  const by = tfShort(ph, d, t), l = ph.leg;
+  if (by == null || by <= 0) return '';
+  const gone = l.start.getTime() < t;
+  return `<div class="tf-rule tf-late">${tfIc('bell', '#ff9f9a', 14)}<span>${gone ? `${tfE(l.line)} miał odjazd o ${fmtClock(l.start)}` : `Możesz nie zdążyć – brakuje ok. ${by} min`}</span></div>`;
+}
+
 function tfCard(ph, d, t) {
   const it = TRK.it, route = TRK.route, legs = it.legs;
   const firstBoard = route.steps.find((x) => x.type === 'board');
   const destName = state.trackDest?.name || it.station || legs[legs.length - 1].to.name || 'cel';
 
   if (ph.kind === 'walk' || ph.kind === 'wait') {
-    const leg = ph.leg, left = Math.max(0, ph.board.at - d), fd = fmtDist(left), mins = Math.max(1, Math.round(left / 75));
+    const leg = ph.leg, left = Math.max(0, ph.board.at - d), fd = fmtDist(left), mins = Math.max(1, Math.round(left / TF_MPM)), late = tfLateRow(ph, d, t);
     const dep = leg.start.getTime() - t, xf = ph.board !== firstBoard;
     const prev = xf ? legs.slice(0, ph.board.leg).reverse().find((l) => !l.walk) : null;
     const trk = tfTrackShort(leg.track);
@@ -95,7 +108,7 @@ function tfCard(ph, d, t) {
       // przesiadka: wysiadłeś – idź na następny pojazd
       const k = left > 150 ? 1 : 2;
       return `<div class="tf-row">${tfBd(leg)}<span class="tf-hd">Idź na ${leg.mode === 'metro' ? 'metro ' : ''}${tfE(tfBase(leg.from.name))}</span><span class="tf-pill">wysiadłeś</span></div>
-        ${tfSteps([[`Wysiadłeś z ${prev ? prev.line : 'pojazdu'}, ${tfBase(prev ? prev.to.name : '')}`], [`Idź do: ${tfBase(leg.from.name)}`, left > 20 ? `jeszcze ${fd.v} ${fd.u}` : ''], [trk ? `${trk[0].toUpperCase() + trk.slice(1)} – kierunek ${tfBase(leg.headsign || leg.to.name)}` : `Kierunek: ${tfBase(leg.headsign || leg.to.name)}`, `odjazd ${fmtClock(leg.start)} · ${tfIn(dep)}`]], k)}`;
+        ${tfSteps([[`Wysiadłeś z ${prev ? prev.line : 'pojazdu'}, ${tfBase(prev ? prev.to.name : '')}`], [`Idź do: ${tfBase(leg.from.name)}`, left > 20 ? `jeszcze ${fd.v} ${fd.u}` : ''], [trk ? `${trk[0].toUpperCase() + trk.slice(1)} – kierunek ${tfBase(leg.headsign || leg.to.name)}` : `Kierunek: ${tfBase(leg.headsign || leg.to.name)}`, `odjazd ${fmtClock(leg.start)} · ${tfIn(dep)}`]], k)}${late}`;
     }
     if (left < 250) {
       // przy dworcu / przystanku: prowadzę na peron, nie do drzwi
@@ -105,12 +118,12 @@ function tfCard(ph, d, t) {
         : [[`Dojdź do: ${tfBase(leg.from.name)}`, left > 20 ? `jeszcze ${fd.v} ${fd.u}` : ''], [`Stań na przystanku w kierunku ${tfBase(leg.headsign || leg.to.name)}`], [`Czekaj na ${leg.line}`]];
       return `<div class="tf-row">${tfBd(leg)}<span class="tf-hd">${trk ? `Idź na ${tfE(trk)}` : `Idź na ${tfE(tfBase(leg.from.name))}`}</span><span class="tf-pill">${tfE(tfIn(dep))}</span></div>
         ${tfSteps(rows, k)}
-        ${tfRule(leg.mode === 'rail' ? 'Nie kończę na dworcu – prowadzę na peron' : `Prowadzę aż do wejścia do ${tfVD(leg)}`)}`;
+        ${late || tfRule(leg.mode === 'rail' ? 'Nie kończę na dworcu – prowadzę na peron' : `Prowadzę aż do wejścia do ${tfVD(leg)}`)}`;
     }
     return `<div class="tf-row">${tfWb()}<span class="tf-hd">Idź na ${tfPlace(leg)} ${tfE(tfBase(leg.from.name))}</span></div>
       <div class="tf-row tf-bl"><span class="tf-big">${fd.v} ${fd.u}</span><span class="tf-mut">${mins} min pieszo</span></div>
-      <div class="tf-box tf-row">${tfBd(leg)}<span class="tf-f tf-mut">→ ${tfE(tfBase(leg.headsign || leg.to.name))}</span><b>${fmtClock(leg.start)}</b><span class="tf-g">${tfE(tfIn(dep))}</span></div>
-      ${tfRule(`Prowadzę aż do wejścia do ${tfVD(leg)}`)}`;
+      <div class="tf-box tf-row">${tfBd(leg)}<span class="tf-f tf-mut">→ ${tfE(tfBase(leg.headsign || leg.to.name))}</span><b>${fmtClock(leg.start)}</b><span class="tf-g${late ? ' late' : ''}">${tfE(tfIn(dep))}</span></div>
+      ${late || tfRule(`Prowadzę aż do wejścia do ${tfVD(leg)}`)}`;
   }
 
   if (ph.kind === 'ride') {
