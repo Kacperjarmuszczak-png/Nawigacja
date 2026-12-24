@@ -7,6 +7,14 @@
 
 const PRE = { shopsWait: 0, shopsNext: 0, busy: false };
 
+// połączenia do domu, pracy i ostatniego celu czekają gotowe; po jednym naraz, bo serwer jest społecznościowy
+let preQ = Promise.resolve();
+function prePlan(from, to, min) {
+  if (state.when || state.arriveBy || haversine(from, to) < 400) return;
+  const k = planKey(from, to), c = PLANS.get(k);
+  if (c && Date.now() - c.t < (c.v.list.length ? min : 30) * 60000) return;
+  preQ = preQ.then(() => (document.hidden || state.when || state.arriveBy ? null : planFetch(k, () => fetchTransit(new Date(), from, to)))).catch(() => {});
+}
 async function preload() {
   const p = state.here || lastPos;
   if (PRE.busy || !p || document.hidden || !navigator.onLine || state.nav || (typeof TRK !== 'undefined' && TRK.on)) return;
@@ -21,10 +29,9 @@ async function preload() {
       PRE.shopsNext = Date.now() + PRE.shopsWait * 60000;
     }));
   }
-  const h = getFavs().home;
-  if (h && state.here && state.mode === 'transit' && document.body.classList.contains('home-mini')) {
-    const k = planKey(state.here, h), c = PLANS.get(k);
-    if (!c || Date.now() - c.t > (c.v.list.length ? 5 : 30) * 60000) run.push(fetchTransit(new Date(), state.here, h).then((v) => planSave(k, v)));
+  const f = getFavs(), L = [f.home, f.work, getRecents()[0]].filter((p) => p && p.lat != null);
+  if (L.length && state.here && state.mode === 'transit' && document.body.classList.contains('home-mini')) {
+    L.forEach((p) => prePlan(state.here, p, p === f.home ? 5 : 8));
   }
   await Promise.allSettled(run);
   PRE.busy = false;

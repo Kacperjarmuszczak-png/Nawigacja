@@ -194,7 +194,7 @@ function xferList(legs) {
 const xferOk = (it) => xferList(it.legs).every((x) => x.have >= x.need);
 // pytamy o połączenia; gdy na którąś przesiadkę nie da się zdążyć, pytamy jeszcze raz z większym zapasem.
 // ask(min) – zapytanie z najkrótszą przesiadką min, build(d) – lista { legs, … }
-async function xferFit(ask, build) {
+async function xferFit(ask, build, part) {
   const all = [], ok = [];
   let first = null, m = 0;
   for (let k = 0; k < 3; k++) {
@@ -209,6 +209,7 @@ async function xferFit(ask, build) {
     const need = Math.min(25, Math.max(0, ...lost.flatMap((x) => xferList(x.legs).filter((q) => q.have < q.need).map((q) => q.need))));
     if (need <= m) break;
     m = need;
+    if (part && ok.length) part(ok, first); // to, co już pewne, pokazujemy od razu
   }
   return { d: first, list: ok.length ? ok : all, tight: !ok.length && all.length > 0 };
 }
@@ -356,7 +357,7 @@ let transitReq = 0;
 let lastItins = [];
 
 // walk: ile wolno dojść do przystanku (s). Domyślne 15 min w MOTIS gubi połączenia z przedmieść i wsi
-async function fetchTransitOnce(time, walk, cursor, from, to) {
+async function fetchTransitOnce(time, walk, cursor, from, to, part) {
   const p = new URLSearchParams({
     fromPlace: `${from.lat},${from.lon}`,
     toPlace: `${to.lat},${to.lon}`,
@@ -371,32 +372,55 @@ async function fetchTransitOnce(time, walk, cursor, from, to) {
     const r = await fetch(`${TRANSITOUS}?${p}`);
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
-  }, (d) => (d.itineraries || []).map((raw) => ({ raw, legs: parseItinerary(raw).legs })));
+  }, (d) => (d.itineraries || []).map((raw) => ({ raw, legs: parseItinerary(raw).legs })), part && ((ok, d) => part(ok.map((i) => i.raw), d)));
   return { ...x.d, itineraries: x.list.map((i) => i.raw) };
 }
-async function fetchTransit(time, from = origin(), to = state.dest) {
+// skąd trzeba było iść dalej niż 30 min: następnym razem od razu pytamy o dalsze przystanki
+const walkCell = (p) => p.lat.toFixed(2) + ',' + p.lon.toFixed(2);
+function walkSave(p, w) {
+  const m = store.get('walkFar', null) || {}, k = walkCell(p);
+  if ((m[k] || 1800) === w) return;
+  delete m[k];
+  if (w > 1800) m[k] = w;
+  store.set('walkFar', Object.fromEntries(Object.entries(m).slice(-30)));
+}
+// onPart(wynik) – pierwsze połączenia od razu, zanim przyjdą odpowiedzi na dalsze pytania
+async function fetchTransit(time, from = origin(), to = state.dest, onPart = null) {
   // daleko do przystanku (wieś, przedmieścia): pozwalamy dojść pieszo do 1,5 h,
   // np. z Radłowa na stację Ostrów Wielkopolski
   // „coś jedzie” liczy się tylko w ciągu 5 h od wybranej pory: autobus za dwa dni (święta) nie może
   // zasłonić dzisiejszego pociągu, do którego idzie się trochę dalej
   const soon = (d) => (d.itineraries || []).some((i) => Math.abs(new Date(state.arriveBy ? i.endTime : i.startTime) - time) < 5 * 3600000);
   let data = null, walk = 1800;
-  for (const w of [1800, 3600, 5400]) {
+  const far = (store.get('walkFar', null) || {})[walkCell(from)] || 1800;
+  const part = onPart && ((raw, dir) => { const v = tidyPlans(raw, dir, time, from, to); if (v.list.length) onPart(v); });
+  for (const w of [1800, 3600, 5400].filter((x) => x >= far)) {
     let d;
-    try { d = await fetchTransitOnce(time, w, null, from, to); } catch (e) { if (data) break; throw e; }
+    try { d = await fetchTransitOnce(time, w, null, from, to, part && ((raw, x) => { if (soon({ itineraries: raw })) part(raw, x.direct); })); } catch (e) { if (data) break; throw e; }
     if (!data || soon(d) || !(data.itineraries || []).length) { data = d; walk = w; }
-    if (soon(d)) break;
+    if (soon(d)) { walkSave(from, w); break; }
   }
   let raw = data.itineraries || [];
   const directRaw = data.direct || [];
   // za mało wyników – dociągamy kolejne strony (późniejsze odjazdy)
   for (let k = 0; k < 2 && raw.length < 4 && data.nextPageCursor && !state.arriveBy; k++) {
+    if (part && raw.length) part(raw, directRaw);
     try { data = await fetchTransitOnce(time, walk, data.nextPageCursor, from, to); raw = raw.concat(data.itineraries || []); } catch { break; }
   }
-  let list = raw.map(parseItinerary).filter((i) => i.legs.length);
+  return tidyPlans(raw, directRaw, time, from, to);
+}
+// surowe odpowiedzi -> krótka lista sensownych połączeń
+function tidyPlans(raw, directRaw = [], time, from, to) {
+  // nazwa celu w ostatnim odcinku ma być z tego wyszukiwania, także gdy liczy się w tle
+  const keep = state.dest;
+  let list, direct;
+  try {
+    state.dest = to;
+    list = raw.map(parseItinerary).filter((i) => i.legs.length);
+    direct = directRaw.map(parseItinerary).filter((i) => i.legs.length);
+  } finally { state.dest = keep; }
   // „od godziny”: nic wcześniejszego niż wybrana pora (zapas 1 min)
   if (!state.arriveBy) list = list.filter((i) => i.start >= time.getTime() - 60000 || i.legs.find((l) => !l.walk)?.start >= time.getTime() - 60000);
-  const direct = directRaw.map(parseItinerary).filter((i) => i.legs.length);
   // W trybie komunikacji pokazujemy połączenia komunikacją, nawet gdy pieszo byłoby szybciej.
   // Odrzucamy tylko bezsensowne: bez żadnej jazdy albo < 5 min jazdy przy ponad 15 min chodzenia.
   list = list.filter((it) => {
@@ -434,7 +458,7 @@ function itLoop(it, dest) {
 // ostatnie wyniki „teraz”: ta sama trasa pokazuje się od razu i odświeża się w tle
 const PLANS = new Map();
 const planKey = (a, b) => [a.lat.toFixed(3), a.lon.toFixed(3), b.lat.toFixed(4), b.lon.toFixed(4), state.filter || 'all'].join();
-function planSave(k, v) { PLANS.delete(k); PLANS.set(k, { t: Date.now(), v }); if (PLANS.size > 6) PLANS.delete(PLANS.keys().next().value); }
+function planSave(k, v) { PLANS.delete(k); PLANS.set(k, { t: Date.now(), v }); if (PLANS.size > 12) PLANS.delete(PLANS.keys().next().value); }
 function planCached(k) {
   const c = PLANS.get(k);
   if (!c) return null;
@@ -443,6 +467,13 @@ function planCached(k) {
   return Date.now() - c.t < 10 * 60000 && list.length ? { ...c.v, list } : null;
 }
 
+const planBusy = new Map();
+function planFetch(key, run) {
+  if (key && planBusy.has(key)) return planBusy.get(key);
+  const p = run().then((v) => { if (key) planSave(key, v); return v; });
+  if (key) { planBusy.set(key, p); p.catch(() => {}).finally(() => planBusy.delete(key)); }
+  return p;
+}
 async function planTransit() {
   const req = ++transitReq;
   const when = state.when || new Date();
@@ -450,23 +481,32 @@ async function planTransit() {
   $('#tr-list').innerHTML = `<div class="empty"><span class="spinner"></span>Szukam połączeń…</div>`;
   showSheet('#sheet-transit');
   if (origin().approx) toast('Brak GPS — start ze środka mapy');
-  const key = state.when || state.arriveBy || origin().approx ? '' : planKey(origin(), state.dest);
+  // inna pora to osobny wpis: powrót do tej samej trasy i godziny jest natychmiastowy
+  const key = origin().approx ? '' : planKey(origin(), state.dest) + (state.when ? '@' + +when : '') + (state.arriveBy ? 'arr' : '');
   const sig = (v) => [...v.list, ...(v.list.length ? [] : v.direct)].map((i) => +i.start + '-' + +i.end + '-' + i.legs.map((l) => (l.line || '') + (l.depDelay || '')).join()).join('|');
   const show = ({ list, direct, walkBetter }) => {
     lastItins = list.length ? list : direct;
     renderTransitList(lastItins, !list.length && direct.length, walkBetter);
     if (lastItins[0]) { setTransitOnMap(lastItins[0]); fitTrip(lastItins[0]); }
   };
-  const c = key && planCached(key);
+  let c = key && planCached(key);
   if (c) show(c);
   try {
-    const v = await fetchTransit(when);
-    if (key) planSave(key, v);
+    // to samo połączenie właśnie pobiera się w tle – czekamy na nie zamiast pytać drugi raz
+    const v = await planFetch(key, () => fetchTransit(when, origin(), state.dest, c ? null : (x) => {
+      if (req !== transitReq || state.trip || (c && sig(c) === sig(x))) return;
+      const same = c && lastItins[0] && +lastItins[0].start === +x.list[0].start;
+      if (same) { lastItins = x.list; renderTransitList(lastItins, false, x.walkBetter); } else show(x);
+      c = x;
+      const w = document.createElement('div'); w.className = 'empty tr-wait'; w.innerHTML = '<span class="spinner"></span>Szukam kolejnych…';
+      $('#tr-more')?.replaceWith(w);
+    }));
     if (req !== transitReq) return;
     // świeże wyniki podmieniamy tylko, gdy coś się zmieniło i lista nadal jest otwarta
-    if (!c || (sig(c) !== sig(v) && sheetOpen('#sheet-transit') && !state.trip)) show(v);
+    if (c && sheetOpen('#sheet-transit') && !state.trip && $('.tr-wait') && sig(c) === sig(v)) { lastItins = v.list; renderTransitList(lastItins, false, v.walkBetter); }
+    else if (!c || (sig(c) !== sig(v) && sheetOpen('#sheet-transit') && !state.trip)) show(v);
   } catch (e) {
-    if (req !== transitReq || c) return;
+    if (req !== transitReq || c) { if (req === transitReq && $('.tr-wait')) renderTransitList(lastItins, false); return; }
     console.warn(e);
     $('#tr-list').innerHTML = `<div class="empty">Nie udało się pobrać połączeń.<br><button class="btn secondary small" id="tr-retry">Spróbuj ponownie</button></div>`;
     $('#tr-retry').addEventListener('click', planTransit);
