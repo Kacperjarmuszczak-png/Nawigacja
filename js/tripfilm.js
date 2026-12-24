@@ -84,7 +84,7 @@ function tfLateRow(ph, d, t) {
   const by = tfShort(ph, d, t), l = ph.leg;
   if (by == null || by <= 0) return '';
   const gone = l.start.getTime() < t;
-  return `<div class="tf-rule tf-late">${tfIc('bell', '#ff9f9a', 14)}<span>${gone ? `${tfE(l.line)} miał odjazd o ${fmtClock(l.start)}` : `Możesz nie zdążyć – brakuje ok. ${by} min`}</span></div>`;
+  return `<div class="tf-rule tf-late">${tfIc('bell', '#ff9f9a', 14)}<span>${gone ? `${tfE(l.line)} miał odjazd o ${fmtClock(l.start)}` : `Możesz nie zdążyć – brakuje ok. ${by} min`}</span></div>${typeof ltRow === 'function' ? ltRow() : ''}`;
 }
 
 function tfCard(ph, d, t) {
@@ -122,7 +122,7 @@ function tfCard(ph, d, t) {
     }
     return `<div class="tf-row">${tfWb()}<span class="tf-hd">Idź na ${tfPlace(leg)} ${tfE(tfBase(leg.from.name))}</span></div>
       <div class="tf-row tf-bl"><span class="tf-big">${fd.v} ${fd.u}</span><span class="tf-mut">${mins} min pieszo</span></div>
-      <div class="tf-box tf-row">${tfBd(leg)}<span class="tf-f tf-mut">→ ${tfE(tfBase(leg.headsign || leg.to.name))}</span><b>${fmtClock(leg.start)}</b><span class="tf-g${late ? ' late' : ''}">${tfE(tfIn(dep))}</span></div>
+      <div class="tf-box tf-row">${tfBd(leg)}<span class="tf-f tf-mut">→ ${tfE(tfBase(leg.headsign || leg.to.name))}</span><b>${fmtClock(leg.start)}</b><span class="tf-g${late ? ' late' : ''}">${late && dep < -30000 ? 'odjechał' : tfE(tfIn(dep))}</span></div>
       ${late || tfRule(`Prowadzę aż do wejścia do ${tfVD(leg)}`)}`;
   }
 
@@ -413,6 +413,7 @@ $('#trk').addEventListener('click', (e) => {
   const b = e.target.closest('#tf button');
   if (!b) return;
   e.stopPropagation();
+  if (b.dataset.a === 'later') { ltSwitch(); return; }
   if (b.dataset.a === 'undo') {
     const ph = trkPhase(TRK.d, trkNow());
     if (ph.kind === 'ride') {
