@@ -100,7 +100,8 @@ function trkPhase(d, t) {
     if (!boarded) return { kind: d >= b.at - (gps ? 40 : 30) ? 'wait' : 'walk', board: b, leg };
     let out = TRK.alighted.has(b.leg);
     if (!out) {
-      if (gps) out = d > a.at + 60; // idziesz już dalej pieszo
+      if (TRK.noAuto.has(b.leg)) out = false; // „Jadę dalej” – dopóki sam nie potwierdzisz wyjścia
+      else if (gps) out = d > a.at + 60; // idziesz już dalej pieszo
       else out = d >= a.at - 25 || t >= leg.end.getTime() + 90000;
       if (out) TRK.alighted.add(b.leg);
     }

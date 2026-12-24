@@ -2131,3 +2131,4 @@ body.tracking:not(.navigating) .toast:not(.show) { transform: translate(-50%, 10
 .tf-next small { color: #a9adb8; font-size: 12px; }
 .tf-next button { flex: none; height: 44px; padding: 0 18px; border: 0; border-radius: 14px; background: #30d158; color: #08130b; font: 800 15px -apple-system, system-ui, sans-serif; transition: transform 0.18s cubic-bezier(0.3, 1.6, 0.5, 1); }
 .tf-next button:active { transform: scale(0.95); }
+.tf-back button { background: rgba(255, 255, 255, 0.14); color: #f2f2f7; }

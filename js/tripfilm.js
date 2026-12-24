@@ -42,7 +42,7 @@ function tfStrip(names, P, d, color) {
   let i = 0; while (i < n - 2 && P[i + 1] <= d) i++;
   const f = n > 1 ? clamp((i + clamp((d - P[i]) / Math.max(1, P[i + 1] - P[i]), 0, 1)) / (n - 1), 0, 1) : 1;
   const dots = names.map((_, k) => `<b class="${k < nx ? 'p' : ''}" style="left:${(k / Math.max(1, n - 1)) * 100}%;border-color:${color}"></b>`).join('');
-  return `<div class="tf-strip"><i style="width:${(f * 100).toFixed(1)}%;background:${color}"></i>${dots}</div><div class="tf-sl"><span>${tfE(tfBase(names[0]))}</span><b>${tfE(tfBase(names[nx]))}</b><span>${tfE(tfBase(names[n - 1]))}</span></div>`;
+  return `<div class="tf-strip"><i style="width:${(f * 100).toFixed(1)}%;background:${color}"></i>${dots}</div><div class="tf-sl"><span>${tfE(tfBase(names[0]))}</span>${nx < n - 1 ? `<b>${tfE(tfBase(names[nx]))}</b>` : ''}<span>${tfE(tfBase(names[n - 1]))}</span></div>`;
 }
 
 // co dalej po wyjściu z pojazdu
@@ -133,7 +133,7 @@ function tfCard(ph, d, t) {
     const times = [leg.start, ...leg.stops.map((s) => s.time), leg.end];
     const n = P.length;
     let nx = P.findIndex((p) => p > d + 30); if (nx < 0) nx = n - 1;
-    const left = n - nx, near = left <= 1, rail = leg.mode === 'rail';
+    const left = n - nx, near = left <= 1, rail = leg.mode === 'rail', back = roBackRow();
     const bt = TRK.boardT[board.leg];
     // tuż po wejściu: potwierdzenie z możliwością cofnięcia
     if (bt && t - bt < (TRK.sim ? 240000 : 60000) && !ph.exit && !near) {
@@ -151,7 +151,7 @@ function tfCard(ph, d, t) {
       if (a >= 1 && walking && !TRK.noAuto.has(k)) setTimeout(() => tfAnswer('ride', true), 0);
       return `<div class="tf-row">${tfBd(leg)}<span class="tf-hd">Wysiadłeś na ${tfE(tfBase(leg.to.name))}?</span></div>
         <div class="tf-pbar"><i style="width:${(a * 100).toFixed(0)}%"></i></div>
-        <div class="tf-mut">${TRK.noAuto.has(k) ? 'Jedziesz dalej – potwierdź, gdy wysiądziesz.' : `Gdy idziesz po peronie, za ${Math.max(1, Math.ceil((AUTO - el) / (TRK.sim ? 40000 : 1000)))} s uznam, że tak. Nic nie musisz klikać.`}</div>
+        <div class="tf-mut">${TRK.noAuto.has(k) ? tfE(roMsg(k) || 'Jedziesz dalej – potwierdź, gdy wysiądziesz.') : `Gdy idziesz po peronie, za ${Math.max(1, Math.ceil((AUTO - el) / (TRK.sim ? 40000 : 1000)))} s uznam, że tak. Nic nie musisz klikać.`}</div>
         ${tfBtns('Jadę dalej', 'Tak, wysiadłem', 'ride')}
         ${rail ? '' : tfRule(`Bez potwierdzenia karta dalej prowadzi do wyjścia z ${tfVD(leg)}`)}`;
     }
@@ -160,14 +160,15 @@ function tfCard(ph, d, t) {
       // tramwaj / metro / autobus: duży alarm
       return `<div class="tf-alarm"><span>${tfIc('bell', '#1b1206', 16)}Następny przystanek – przygotuj się</span><b>Wysiadaj: ${tfE(tfBase(leg.to.name))}</b><small>${tfE(leg.line)} → ${tfE(tfBase(leg.headsign || leg.to.name))} · ${fmtClock(leg.end)}${TRK.sim ? '' : ` · za ok. ${Math.max(1, soon)} min`}</small></div>
         ${tfStrip(names, P, d, leg.color)}
-        ${tfAfter(it, board.leg)}
-        ${tfBtns('Jadę dalej', 'Wysiadłem', 'ride')}`;
+        ${roMsg(board.leg) ? `<div class="tf-mut">${tfE(roMsg(board.leg))}</div>` : tfAfter(it, board.leg)}${back}
+        ${back ? '' : tfBtns('Jadę dalej', 'Wysiadłem', 'ride')}`;
     }
     return `<div class="tf-row">${tfBd(leg)}<span class="tf-hd">${near ? 'Wysiadasz na następnej' : `Wysiadasz za ${left} ${plural(left, 'stację', 'stacje', 'stacji')}`}</span>${near && !TRK.sim ? `<span class="tf-pill o">za ${Math.max(1, soon)} min</span>` : ''}</div>
       <div class="tf-name">${tfE(tfBase(leg.to.name))}</div>
       ${tfStrip(names, P, d, leg.color)}
       ${tfAfter(it, board.leg)}
-      ${near ? tfBtns('Jadę dalej', 'Wysiadłem', 'ride') : rail ? '' : tfRule(`Karta zostaje, aż wyjdziesz z ${tfVD(leg)}`)}`;
+      ${roMsg(board.leg) ? `<div class="tf-mut">${tfE(roMsg(board.leg))}</div>` : ''}${back}
+      ${back ? '' : near ? tfBtns('Jadę dalej', 'Wysiadłem', 'ride') : rail ? '' : tfRule(`Karta zostaje, aż wyjdziesz z ${tfVD(leg)}`)}`;
   }
 
   if (ph.kind === 'final') {
@@ -414,6 +415,7 @@ $('#trk').addEventListener('click', (e) => {
   if (!b) return;
   e.stopPropagation();
   if (b.dataset.a === 'later') { ltSwitch(); return; }
+  if (b.dataset.a === 'off') { roBack(); return; }
   if (b.dataset.a === 'undo') {
     const ph = trkPhase(TRK.d, trkNow());
     if (ph.kind === 'ride') {

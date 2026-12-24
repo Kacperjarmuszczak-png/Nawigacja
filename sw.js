@@ -1,9 +1,9 @@
-const CACHE = 'nawigacja-v116';
+const CACHE = 'nawigacja-v117';
 const MAP = 'nawigacja-mapa'; // podkład mapy z odwiedzonych miejsc
 const MAP_MAX = 700;
 const MAP_HOSTS = ['tiles.openfreemap.org', 'basemaps.cartocdn.com'];
 const SHELL = [
-  './', 'index.html', 'css/style.css', 'js/mapstyle.js', 'js/app.js', 'js/voice.js', 'js/transit.js', 'js/handoff.js', 'js/altlines.js', 'js/extras.js', 'js/boards.js', 'js/live.js', 'js/shops.js', 'js/traffic.js', 'js/navstyle.js', 'js/navpetal.js', 'js/navtransit.js', 'js/navweather.js', 'js/satellite.js', 'js/home.js', 'js/triptrack.js', 'js/tripfilm.js', 'js/platform.js', 'js/stations.js', 'js/homeweather.js', 'js/capsules.js', 'js/preload.js', 'js/ontrain.js', 'js/walkroute.js', 'js/latertrain.js', 'version.json', 'icons/apps/apple-maps.png', 'icons/apps/petal-maps.png',
+  './', 'index.html', 'css/style.css', 'js/mapstyle.js', 'js/app.js', 'js/voice.js', 'js/transit.js', 'js/handoff.js', 'js/altlines.js', 'js/extras.js', 'js/boards.js', 'js/live.js', 'js/shops.js', 'js/traffic.js', 'js/navstyle.js', 'js/navpetal.js', 'js/navtransit.js', 'js/navweather.js', 'js/satellite.js', 'js/home.js', 'js/triptrack.js', 'js/tripfilm.js', 'js/platform.js', 'js/stations.js', 'js/homeweather.js', 'js/capsules.js', 'js/preload.js', 'js/ontrain.js', 'js/walkroute.js', 'js/latertrain.js', 'js/rideon.js', 'version.json', 'icons/apps/apple-maps.png', 'icons/apps/petal-maps.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
