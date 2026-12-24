@@ -582,7 +582,8 @@ async function showDestWeather(sel, time, it) {
 
 /* ---------------- Start ---------------- */
 
-handleUrl().then((used) => { if (!used) checkResume(); });
+// dopiero gdy wczytane są wszystkie skrypty – inaczej wznowiona podróż otwierała stary ekran nawigacji
+document.addEventListener('DOMContentLoaded', () => handleUrl().then((used) => { if (!used) checkResume(); }));
 
 /* ---------------- Skład pociągu (pośrednik PKP PLK) ---------------- */
 

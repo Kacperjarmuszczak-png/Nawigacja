@@ -63,8 +63,11 @@ function trkPosition() {
     // z GPS liczy się tylko to, gdzie naprawdę jesteś – zegar z rozkładu niczego nie przesuwa
     d = TRK.d;
     const [x, y] = route.toXY(h.lon, h.lat);
-    const nr = nearest(route, x, y, Math.max(0, TRK.idx - 300), Math.min(route.xy.length - 1, TRK.idx + 6000));
-    if (nr.off < 150) { d = nr.d; TRK.idx = nr.i; }
+    let nr = nearest(route, x, y, Math.max(0, TRK.idx - 300), Math.min(route.xy.length - 1, TRK.idx + 6000));
+    // telefon był długo uśpiony (np. kilka godzin w pociągu): szukamy na całej dalszej trasie
+    if (nr.off > 1000 && TRK.idx + 6000 < route.xy.length - 1) nr = nearest(route, x, y, TRK.idx, route.xy.length - 1);
+    // w pociągu tor z rozkładu bywa narysowany kilkaset metrów obok
+    if (nr.off < (TRK.it.onboard && !TRK.alighted.has(0) ? 600 : 150)) { d = nr.d; TRK.idx = nr.i; }
   }
   // „Wsiadłem” / „Wysiadłem” przesuwają pozycję co najmniej do tego miejsca
   if (TRK.floor) d = Math.max(d, TRK.floor);
@@ -455,6 +458,8 @@ function startTracking(it, sim) {
   if (sim) TRK.s0 = it.start.getTime() - 30000;
   TRK.t0 = performance.now();
   TRK.d = 0; TRK.idx = 0; TRK.key = ''; TRK.done = 0; TRK.boarded = new Set(); TRK.alighted = new Set(); TRK.undo = new Set(); TRK.noAuto = new Set(); TRK.boardT = {}; TRK.boardAuto = {}; TRK.exitT = {}; TRK.t0real = Date.now(); TRK.alarmed = new Set(); TRK.xfer = new Set(); TRK.floor = 0; TRK.ask = null; TRK.on = true; TRK.drawn = false;
+  // „Jestem w pociągu”: pierwszy odcinek już trwa – bez dojścia i bez pytania o wsiadanie
+  if (it.onboard) { TRK.boarded.add(0); TRK.boardT[0] = 1; TRK.floor = TRK.route.steps.find((s) => s.type === 'board').at + 45; }
   // zostajemy na ekranie głównym: plan zamknięty, trasa narysowana na mapie
   const dest = state.dest;
   closeTrip();
@@ -470,7 +475,8 @@ function startTracking(it, sim) {
     setTimeout(() => refreshRealtime(it), 3000);
   }
   const fr = it.firstRide;
-  if (fr) speak(`Idź do przystanku ${trkBase(fr.from.name)}. ${VEH[fr.mode]?.n || 'Linia'} ${fr.line} odjeżdża o ${fmtClock(fr.start)}.`);
+  if (it.onboard) speak(`Prowadzę z pociągu ${fr.line}. Wysiądź na stacji ${trkBase(fr.to.name)} o ${fmtClock(fr.end)}.`);
+  else if (fr) speak(`Idź do przystanku ${trkBase(fr.from.name)}. ${VEH[fr.mode]?.n || 'Linia'} ${fr.line} odjeżdża o ${fmtClock(fr.start)}.`);
   trkRender();
 }
 function stopTracking(quiet) {

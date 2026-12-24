@@ -162,7 +162,7 @@ async function showVehicle(id) {
   const late = s.late > 0 ? `<span class="rt ${delayLevel(s.late)}">+${s.late} min</span>` : s.rt ? '<span class="rt green">na czas</span>' : '<span class="muted">wg rozkładu</span>';
   el.innerHTML = `<div class="vp-h">${lineBadge({ mode: s.mk, color: s.color, line: s.line })}<b class="vp-head">${MODE_N[s.mk] || 'Pojazd'}</b></div>
     <div class="vp-r">${cur.phase === 1 ? 'Na przystanku' : 'Następny'}: <b></b></div>
-    <div class="vp-r">${late}</div>`;
+    <div class="vp-r">${late}</div>${s.mk === 'rail' && cur.s.id[0] !== 'v' ? trnBtn(id, 'btn secondary small vp-on') : ''}`;
   el.querySelector('.vp-r b').textContent = cur.phase === 1 ? s.from.name : s.to.name;
   LIVE.popup = new maplibregl.Popup({ closeButton: false, offset: 14, className: 'veh-popup', maxWidth: '260px' })
     .setLngLat(cur.pos).setDOMContent(el).addTo(state.map);

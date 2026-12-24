@@ -65,7 +65,7 @@ function renderIslandPreviews() {
   });
 }
 
-const HOME_CAPS = ['#sheet-search', '#sheet-settings', '#sheet-stops', '#sheet-shops', '#sheet-board'];
+const HOME_CAPS = ['#sheet-search', '#sheet-settings', '#sheet-stops', '#sheet-shops', '#sheet-board', '#sheet-train'];
 function homeMiniActive() {
   const v = visibleSheet();
   // okno otwarte z kapsułki leży na ekranie głównym – kapsułki, pasek mapy i pogoda nie znikają pod nim

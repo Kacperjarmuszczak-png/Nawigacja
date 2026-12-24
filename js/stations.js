@@ -314,7 +314,7 @@ async function dwDetail() {
   const x = dwSelRow(), el = $(`#dw .dw-det[data-k="${CSS.escape(DW.sel)}"]`);
   if (!x || !el) return;
   const leg = dwLeg(x);
-  const btns = `<div class="dw-acts">${DW.kind === 'dep' ? '<button class="dw-chip" data-dw="pv">Widok peronu i wagon</button>' : ''}${DW.kind === 'dep' ? ticketLinks(leg) : ''}</div>`;
+  const btns = `<div class="dw-acts">${DW.kind === 'dep' ? '<button class="dw-chip" data-dw="pv">Widok peronu i wagon</button>' : ''}${trnBtn(x.tripId, 'dw-chip')}${DW.kind === 'dep' ? ticketLinks(leg) : ''}</div>`;
   el.innerHTML = `<div class="dw-stops muted small"><span class="spinner"></span> Wczytuję przebieg…</div>${btns}`;
   try {
     const pts = dwStops(x, await fetchTrip(x.tripId));

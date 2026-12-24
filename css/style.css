@@ -2090,3 +2090,34 @@ body.home-mini:not(.navigating) .toast { top: calc(var(--safe-t) + 124px); }
 @keyframes wiDrop { 0% { opacity: 0; transform: translateY(-2px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translateY(2px); } }
 @keyframes wiFog { from { transform: translateX(-1.2px); } to { transform: translateX(1.2px); } }
 @media (prefers-reduced-motion: reduce) { .wi-sun, .wi-drop, .wi-fog path { animation: none; } }
+
+/* ---------- Jestem w pociągu ---------- */
+.ti-chip.trn .ti-ic { background: linear-gradient(180deg, #4be3c1, #0fa88a); color: #fff; }
+.board-entry.trn { margin-top: 10px; }
+.board-entry.trn .be-ic { background: linear-gradient(160deg, #4be3c1, #0fa88a); }
+#sheet-train .route-head { gap: 10px; }
+#trn-back { flex: none; }
+.trn-row .line-badge { flex: none; }
+.trn-row .ri-t { min-width: 0; }
+.trn-row .ri-t :is(b, small), .trn-stop .ri-t b { white-space: normal; }
+#sheet-train .rt { flex: none; white-space: nowrap; }
+.trn-sure { display: block; font-style: normal; font-size: 12px; font-weight: 700; color: var(--accent); margin-bottom: 2px; }
+.trn-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 2px 8px; font-size: 15px; }
+#trn-dest { width: 100%; text-align: left; font-size: 17px; color: var(--muted); }
+#trn-dest.set { color: var(--text); font-weight: 600; }
+#trn-dest span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#trn-favs { padding: 8px 0 2px; }
+#trn-opts { display: grid; gap: 10px; margin-top: 10px; }
+#trn-opts:empty { display: none; }
+.trn-opt .to-h, .trn-opt .to-f { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trn-opt .to-h { font-size: 17px; font-weight: 700; }
+.trn-opt .to-h span { font-variant-numeric: tabular-nums; }
+.trn-opt .to-c { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0; }
+.trn-opt .to-f { font-size: 14px; color: var(--muted); }
+.trn-opt .to-f b { color: var(--text); }
+.to-go, .trn-go { flex: none; font-size: 14px; font-weight: 700; color: var(--accent); }
+.trn-opt.best .to-go { padding: 8px 14px; border-radius: 16px; background: var(--accent); color: #06210f; }
+.trn-t { flex: none; width: 46px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.trn-stop:disabled { opacity: 0.45; }
+.trn-stop small:empty { display: none; }
+.vp-on { width: 100%; margin-top: 10px; }

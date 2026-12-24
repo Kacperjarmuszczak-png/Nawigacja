@@ -92,6 +92,11 @@
         <span class="be-t"><b>Dworce</b><small>Perony, tory i odjazdy – wybierz pociąg i idź na peron</small></span>
         <span class="chev">›</span>
       </button>
+      <button class="board-entry trn" id="home-trn-btn">
+        <span class="be-ic"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="14" rx="4"/><path d="M6 11h12M9 17l-2.5 4M15 17l2.5 4"/></svg></span>
+        <span class="be-t"><b>Jestem w pociągu</b><small>Rozpocznij prowadzenie w czasie jazdy</small></span>
+        <span class="chev">›</span>
+      </button>
       <button class="board-entry shops" id="home-shops-btn">
         <span class="be-ic"><svg viewBox="0 0 24 24"><path d="M3.5 4.5h2.2l2.1 10.2h10.4l2-7.2H7"/><circle cx="9.5" cy="19" r="1.5" class="fill"/><circle cx="16.5" cy="19" r="1.5" class="fill"/></svg></span>
         <span class="be-t"><b>Sklepy w pobliżu</b><small id="home-shops-sub">Biedronka, Lidl, Dino, Żabka… od najbliższego</small></span>
@@ -210,6 +215,32 @@
     </div>
     <div class="chips board-chips" id="shops-chips"></div>
     <div class="trip-scroll board-scroll" id="shops-scroll"><div id="shops-list"></div></div>
+  </section>
+
+  <!-- Jestem w pociągu -->
+  <section class="sheet tall" id="sheet-train" hidden>
+    <div class="grabber"></div>
+    <div class="route-head">
+      <button class="round-btn" id="trn-back" aria-label="Wróć do listy pociągów" hidden><svg viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></svg></button>
+      <div class="route-titles"><h2 id="trn-title">Jestem w pociągu</h2><p class="muted" id="trn-sub"></p></div>
+      <button class="round-btn" id="trn-close" aria-label="Zamknij"><svg viewBox="0 0 24 24"><path d="m8 8 8 8M16 8l-8 8"/></svg></button>
+    </div>
+    <div id="trn-s1">
+      <label class="search-field stops-search">
+        <svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+        <input id="trn-input" type="search" placeholder="Numer lub nazwa, np. 82120" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+      </label>
+      <div id="trn-list"></div>
+    </div>
+    <div id="trn-s2" hidden>
+      <div id="trn-to">
+        <div class="trn-now" id="trn-now"></div>
+        <button class="search-field stops-search" id="trn-dest"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg><span></span></button>
+        <div class="chips" id="trn-favs"></div>
+        <div id="trn-opts"></div>
+      </div>
+      <div id="trn-stops"></div>
+    </div>
   </section>
 
   <section class="sheet tall" id="sheet-board" hidden>
@@ -566,5 +597,6 @@
   <script src="js/homeweather.js"></script>
   <script src="js/capsules.js"></script>
   <script src="js/preload.js"></script>
+  <script src="js/ontrain.js"></script>
 </body>
 </html>

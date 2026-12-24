@@ -713,7 +713,7 @@ $('#search-cancel').addEventListener('click', closePicker);
 
 /* ---------------- Arkusze ---------------- */
 
-const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip', '#sheet-stops', '#sheet-board', '#sheet-shops'];
+const SHEETS = ['#sheet-home', '#sheet-search', '#sheet-route', '#sheet-settings', '#sheet-time', '#sheet-transit', '#sheet-trip', '#sheet-stops', '#sheet-board', '#sheet-shops', '#sheet-train'];
 // Płynne chowanie: kopia znikającego elementu zjeżdża w dół i gaśnie (oryginał chowa się od razu,
 // więc logika aplikacji widzi stan natychmiast)
 function ghostOut(el, cls = 'ghost-out', next = '') {

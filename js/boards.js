@@ -336,6 +336,7 @@ async function loadRowStops(el, x) {
     const legLike = { mode: x.mode, line: x.line, agency: x.agency, cancelled: x.cancelled, sched: x.sched, from: { name: arr ? pts[0].name : x.stop }, to: { name: arr ? x.stop : pts[pts.length - 1].name } };
     more.innerHTML = `${x.plk ? disHtml(x.plk.disruptions, 'Utrudnienia dla tego pociągu') : ''}<div class="bs-list" style="--c:${x.color}">${list}</div>
       <div class="br-actions">
+        ${x.mode === 'rail' && x.time - Date.now() < 20 * 60000 ? trnBtn(x.tripId, 'btn secondary small') : ''}
         ${x.mode === 'rail' && !arr ? ticketLinks(legLike) : ''}
       </div>`;
   } catch { more.innerHTML = `${x.plk ? disHtml(x.plk.disruptions, 'Utrudnienia dla tego pociągu') : ''}<div class="muted small">Nie udało się pobrać przebiegu kursu</div>`; }
