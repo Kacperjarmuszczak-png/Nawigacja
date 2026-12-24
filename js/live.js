@@ -131,8 +131,10 @@ function drawLive() {
   if (!liveVisible()) { src.setData(emptyFC()); return; }
   const v = vehiclesNow();
   const features = [];
+  // pojazd, którym jedziesz, to niebieska kropka – bez drugiego znacznika z rozkładu obok
+  const mine = typeof TRK !== 'undefined' && TRK.on && !TRK.sim && TRK.phKind === 'ride' ? trkPhase(TRK.d, trkNow()).leg?.tripId : null;
   for (const [id, { s, pos }] of v) {
-    if (LIVE.modes[s.mk] === false) continue;
+    if (LIVE.modes[s.mk] === false || (mine && id === mine)) continue;
     features.push({
       type: 'Feature', geometry: { type: 'Point', coordinates: pos },
       // tramwaje na wierzchu, żeby nie ginęły pod autobusami

@@ -64,10 +64,11 @@ function trkPosition() {
     d = TRK.d;
     const [x, y] = route.toXY(h.lon, h.lat);
     let nr = nearest(route, x, y, Math.max(0, TRK.idx - 300), Math.min(route.xy.length - 1, TRK.idx + 6000));
+    const rail = TRK.phKind === 'ride' && ['rail', 'metro'].includes(trkPhase(TRK.d, t).leg?.mode);
     // telefon był długo uśpiony (np. kilka godzin w pociągu): szukamy na całej dalszej trasie
     if (nr.off > 1000 && TRK.idx + 6000 < route.xy.length - 1) nr = nearest(route, x, y, TRK.idx, route.xy.length - 1);
     // w pociągu tor z rozkładu bywa narysowany kilkaset metrów obok
-    if (nr.off < (TRK.it.onboard && !TRK.alighted.has(0) ? 600 : 150)) { d = nr.d; TRK.idx = nr.i; }
+    if (nr.off < (rail || (TRK.it.onboard && !TRK.alighted.has(0)) ? 600 : 150)) { d = nr.d; TRK.idx = nr.i; }
   }
   // „Wsiadłem” / „Wysiadłem” przesuwają pozycję co najmniej do tego miejsca
   if (TRK.floor) d = Math.max(d, TRK.floor);
@@ -450,6 +451,15 @@ function trkAlarmClose() { clearTimeout(TRK.alT); $('#trk-alarm').hidden = true;
 
 /* ---------- Start / koniec ---------- */
 
+// linia trasy na mapie. Po otwarciu aplikacji podróż wraca, zanim mapa się wczyta –
+// wtedy trasa zostaje „nienarysowana” i pojawia się, gdy tylko mapa jest gotowa
+const trkSrc = () => (state.mapReady && state.map && state.map.getSource('transit')) || null;
+function trkDraw() {
+  TRK.src = trkSrc();
+  TRK.drawn = !!TRK.src;
+  setTransitOnMap(TRK.it);
+  setDestMarker(state.trackDest);
+}
 function startTracking(it, sim) {
   stopTracking(true);
   TRK.it = it; TRK.sim = !!sim;
@@ -465,8 +475,7 @@ function startTracking(it, sim) {
   const dest = state.dest;
   closeTrip();
   state.trackDest = dest;
-  setTransitOnMap(it); TRK.drawn = true;
-  setDestMarker(dest);
+  trkDraw();
   if (state.map) { setTimeout(() => { if (TRK.on) { trkOverview(); TRK.dragT = performance.now() - 12500; } }, 60); }
   $('#trk').hidden = false; $('#trk-top').hidden = false; trkMin(false);
   document.body.classList.add('tracking');
@@ -652,7 +661,7 @@ function trkLoop() {
       trkRender();
       TRK.phKind = trkPhase(TRK.d, trkNow()).kind;
       if (!off) trkCamera();
-      if (!TRK.drawn && !state.route && !state.trip && !document.body.classList.contains('planning')) { setTransitOnMap(TRK.it); setDestMarker(state.trackDest); TRK.drawn = true; }
+      if ((!TRK.drawn || TRK.src !== trkSrc()) && !state.route && !state.trip && !document.body.classList.contains('planning')) trkDraw();
     } catch (e) { console.warn(e); }
   }
   setTimeout(trkLoop, TRK.sim ? 400 : 1000);

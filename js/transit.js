@@ -790,6 +790,7 @@ function addTransitLayers() {
     },
   });
   if (state.trip) setTransitOnMap(state.trip);
+  else if (typeof TRK !== 'undefined' && TRK.on && !document.body.classList.contains('planning')) trkDraw();
 }
 
 function setTransitOnMap(it) {
