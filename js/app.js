@@ -193,6 +193,8 @@ function toast(msg, ms = 2600) {
   const t = $('#toast');
   t.textContent = msg;
   toastPlace();
+  // start od miejsca pod wyspą, także gdy podróż zaczęła się w tej samej chwili
+  if (!t.classList.contains('show')) { t.style.transition = 'none'; void t.offsetWidth; t.style.transition = ''; }
   t.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('show'), ms);
