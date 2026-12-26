@@ -856,15 +856,15 @@ function setTransitOnMap(it) {
   state.map.getSource('transit').setData({ type: 'FeatureCollection', features });
 }
 
-function topPad() {
-  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--planner-b'));
-  return (isFinite(v) ? v : 60) + 24;
-}
-
-function sheetH() {
-  const v = visibleSheet();
-  const h = v ? $(v).offsetHeight : 0;
-  return h || innerHeight * 0.5;
+// Wolne miejsce na mapie między górną kartą a dolną. Liczone z układu strony (offsetTop),
+// a nie z chwilowego położenia: w trakcie animacji wjazdu karty są jeszcze poza ekranem.
+function gapPad(sheet) {
+  const H = state.map.getContainer().clientHeight, pl = $('#planner');
+  const a = pl.offsetHeight ? pl.offsetTop + pl.offsetHeight : 60;
+  const b = innerWidth >= 700 ? H - 40 : sheet && sheet.offsetHeight ? sheet.offsetTop : H * 0.5;
+  // przy ciasnej szczelinie mniejszy margines, żeby trasa była jak największa
+  const m = clamp((b - a) * 0.2, 10, 24), mid = (a + b) / 2, half = Math.max(12, (b - a) / 2 - m);
+  return { top: Math.max(0, mid - half), bottom: Math.max(0, H - mid - half) };
 }
 
 function fitTrip(it) {
@@ -873,7 +873,7 @@ function fitTrip(it) {
   it.legs.forEach((l) => l.coords.forEach((c) => b.extend(c)));
   const wide = innerWidth >= 700;
   state.map.fitBounds(b, {
-    padding: { top: topPad(), bottom: wide ? 60 : sheetH() + 30, left: wide ? 440 : 40, right: 60 },
+    padding: { ...gapPad($(visibleSheet())), left: wide ? 440 : 40, right: 60 },
     duration: 900, pitch: 0, bearing: 0, maxZoom: 16,
   });
 }

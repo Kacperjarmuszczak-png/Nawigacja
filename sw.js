@@ -1,4 +1,4 @@
-const CACHE = 'nawigacja-v122';
+const CACHE = 'nawigacja-v123';
 const MAP = 'nawigacja-mapa'; // podkład mapy z odwiedzonych miejsc
 const MAP_MAX = 700;
 const MAP_HOSTS = ['tiles.openfreemap.org', 'basemaps.cartocdn.com'];

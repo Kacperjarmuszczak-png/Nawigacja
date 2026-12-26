@@ -335,12 +335,7 @@ function fitRoute(route) {
   const sheet = $('#sheet-route');
   const wide = innerWidth >= 700;
   state.map.fitBounds(b, {
-    padding: {
-      top: typeof topPad === 'function' ? topPad() : 80,
-      bottom: wide ? 60 : (sheet.offsetHeight || 300) + 40,
-      left: wide ? 440 : 40,
-      right: 70,
-    },
+    padding: { ...gapPad(sheet), left: wide ? 440 : 40, right: 70 },
     duration: 900, pitch: 0, bearing: 0, maxZoom: 16,
   });
 }
@@ -932,7 +927,7 @@ function updatePlanner() {
   $('#pl-time').classList.toggle('active', !!w);
   document.body.classList.toggle('planning', !!state.dest);
   requestAnimationFrame(() => {
-    const h = $('#planner').getBoundingClientRect().bottom;
+    const e = $('#planner'), h = e.offsetTop + e.offsetHeight; // z układu: w trakcie wjazdu karta jest jeszcze nad ekranem
     document.documentElement.style.setProperty('--planner-b', h + 'px');
   });
 }
