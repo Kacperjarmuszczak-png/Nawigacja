@@ -252,20 +252,26 @@ function isSettlement(p) {
 //    połączenia bez przesiadek zostają, chyba że jest inne bez przesiadek i lepsze.
 // 2) Z tym samym pierwszym pociągiem/autobusem zostawiamy najszybszy wariant
 //    i ten z najmniejszą liczbą przesiadek — bez kilku prawie identycznych.
+// 3) Wariant, w którym idzie się wyraźnie krócej, a dojeżdża prawie tak samo szybko, zostaje
+//    i stoi przed szybszym (np. tramwaj pod dom zamiast metra i 16 min pieszo).
+const WALK_LESS = 8 * 60, WALK_LATER = 5 * 60000; // min. 8 min mniej chodzenia, najwyżej 5 min później
+const walkSum = (it) => it.legs.reduce((a, l) => a + (l.walk ? l.dur : 0), 0);
+const lessWalk = (a, b) => walkSum(b) - walkSum(a) >= WALK_LESS && a.end - b.end <= WALK_LATER && a.transfers <= b.transfers + 1;
+const firstKey = (it) => (it.firstRide ? it.firstRide.line + '@' + it.firstRide.start.getTime() : 'walk' + it.start.getTime());
 function bestItins(list) {
-  const better = (b, a) => b.start >= a.start && b.end <= a.end && (
+  const better = (b, a) => b.start >= a.start && b.end <= a.end && !(firstKey(a) === firstKey(b) && lessWalk(a, b)) && (
     (b.transfers <= a.transfers && (b.start > a.start || b.end < a.end || b.transfers < a.transfers))
     // jedna przesiadka więcej opłaca się tylko, gdy oszczędza min. 5 min (i nie zastępuje jazdy bez przesiadek)
     || (a.transfers > 0 && b.transfers === a.transfers + 1 && a.end - b.end >= 5 * 60000));
   let out = list.filter((a) => !list.some((b) => b !== a && better(b, a)));
   const groups = new Map();
   for (const it of out) {
-    const r = it.legs.find((l) => !l.walk);
-    const k = r ? r.line + '@' + r.start.getTime() : 'walk' + it.start.getTime();
+    const k = firstKey(it);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(it);
   }
   out = [];
+  const comfy = new Map(); // szybszy wariant -> wygodniejszy, z krótszym dojściem
   for (const g of groups.values()) {
     // najszybszy, ale jeśli inny wariant jest najwyżej 5 min wolniejszy z mniejszą liczbą przesiadek — ten
     const t0 = Math.min(...g.map((x) => +x.end));
@@ -273,8 +279,13 @@ function bestItins(list) {
     const few = g.reduce((x, y) => (y.transfers < x.transfers || (y.transfers === x.transfers && y.end < x.end) ? y : x));
     out.push(fast);
     if (few !== fast) out.push(few);
+    const near = g.filter((x) => x !== fast && lessWalk(x, fast));
+    if (near.length) comfy.set(fast, near.reduce((x, y) => (y.transfers < x.transfers || (y.transfers === x.transfers && y.end < x.end) ? y : x)));
   }
-  return out.sort((a, b) => (state.arriveBy ? b.end - a.end : a.start - b.start) || a.end - b.end);
+  const soft = new Set(comfy.values());
+  return out.filter((x) => !soft.has(x))
+    .sort((a, b) => (state.arriveBy ? b.end - a.end : a.start - b.start) || a.end - b.end)
+    .flatMap((x) => (comfy.has(x) ? [comfy.get(x), x] : [x]));
 }
 function dedupeItins(list) {
   const best = new Map();
@@ -407,7 +418,46 @@ async function fetchTransit(time, from = origin(), to = state.dest, onPart = nul
     if (part && raw.length) part(raw, directRaw);
     try { data = await fetchTransitOnce(time, walk, data.nextPageCursor, from, to); raw = raw.concat(data.itineraries || []); } catch { break; }
   }
-  return tidyPlans(raw, directRaw, time, from, to);
+  return addLessWalk(tidyPlans(raw, directRaw, time, from, to), time, to);
+}
+// Wyszukiwarka nie zwraca połączeń choćby o minutę wolniejszych, więc gubi tramwaj pod sam cel,
+// gdy metro z długim dojściem jest odrobinę szybsze. Po wysiadce z pociągu pytamy osobno o tramwaje i autobusy.
+async function addLessWalk(v, time, to) {
+  if ((state.filter && state.filter !== 'all') || isSettlement(to)) return v;
+  const until = state.arriveBy ? +time : Infinity;
+  const jobs = v.list.map((it) => {
+    const k = it.legs.map((l) => l.mode).lastIndexOf('rail');
+    if (k < 0 || it.legs[k].cancelled) return null;
+    const tail = it.legs.slice(k + 1).reduce((a, l) => a + (l.walk ? l.dur : 0), 0);
+    return tail >= WALK_LESS ? { it, k } : null;
+  }).filter(Boolean).slice(0, 4);
+  if (!jobs.length) return v;
+  const extra = await Promise.all(jobs.map(async ({ it, k }) => {
+    const head = it.legs.slice(0, k + 1), off = head[k];
+    const p = new URLSearchParams({
+      fromPlace: `${off.to.lat},${off.to.lon}`, toPlace: `${to.lat},${to.lon}`, time: off.end.toISOString(),
+      transitModes: 'TRAM,BUS', maxPreTransitTime: '900', maxPostTransitTime: '900', maxDirectTime: '0', numItineraries: '6',
+    });
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 6000);
+    try {
+      const r = await fetch(`${TRANSITOUS}?${p}`, { signal: ctl.signal });
+      if (!r.ok) return [];
+      const d = await r.json();
+      return (d.itineraries || []).map((raw) => {
+        const legs = parseItinerary(raw).legs, w = legs[0], z = legs[legs.length - 1];
+        if (!legs.some((l) => !l.walk)) return null;
+        if (z.walk) z.to.name = to.name;
+        if (w.walk) { // z peronu idziemy od razu po przyjeździe
+          w.from = { ...off.to };
+          w.start = new Date(off.end);
+          w.end = new Date(Math.min(+off.end + w.dur * 1000, +legs[1].start));
+        }
+        return finishItin([...head, ...legs]);
+      }).filter((x) => x && +x.end <= until && lessWalk(x, it) && xferOk(x) && !itLoop(x, to) && !x.legs.some((l) => l.cancelled));
+    } catch { return []; } finally { clearTimeout(tm); }
+  }));
+  const add = extra.flat();
+  return add.length ? { ...v, list: bestItins(dedupeItins(v.list.concat(add))) } : v;
 }
 // surowe odpowiedzi -> krótka lista sensownych połączeń
 function tidyPlans(raw, directRaw = [], time, from, to) {
