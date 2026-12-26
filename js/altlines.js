@@ -90,7 +90,7 @@ function altHtml(leg, list) {
   const nx = same && same.deps.length ? `<div class="alt-next">Kolejne ${escapeHtml(leg.line)}: ${same.deps.slice(0, 3).map((d) => fmtClock(d.dep)).join(', ')}</div>` : '';
   const head = other.length
     ? `Dojedziesz też ${other.length === 1 ? 'linią' : 'liniami'} ${other.slice(0, 6).map((g) => g.line).join(', ')}`
-    : 'Jeśli uciekniesz';
+    : 'Jeśli nie zdążysz';
   return `<div class="alt-head">${svgIcon(VEH[leg.mode]?.i || 'bus')}<b>${escapeHtml(head)}</b></div>${rows.join('')}${nx}`;
 }
 
