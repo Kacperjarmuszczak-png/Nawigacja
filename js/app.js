@@ -738,6 +738,9 @@ function showSheet(id) {
   SHEETS.forEach((s) => { if (s !== id && !$(s).hidden) ghostOut($(s), 'ghost-out', id); });
   SHEETS.forEach((s) => { $(s).hidden = s !== id; });
   document.body.classList.toggle('has-sheet', !!id && id !== '#sheet-search');
+  // otwarte połączenie: górna karta zwija się do Skąd/Dokąd, żeby było widać mapę
+  document.body.classList.toggle('trip-open', id === '#sheet-trip');
+  requestAnimationFrame(updatePlannerVar);
   if (id === '#sheet-home') renderHome();
   requestAnimationFrame(updateSheetVar);
 }
@@ -752,7 +755,8 @@ function updateSheetVar() {
     const pr = pl && pl.getBoundingClientRect();
     const top = pr && pr.height ? pr.bottom : 60;
     const sheetTop = innerHeight - h;
-    fab.classList.toggle('squeezed', !!pl && sheetTop - top < fab.offsetHeight + 30);
+    const trip = innerWidth < 700 && document.body.classList.contains('trip-open'); // zasłaniałyby cel na mapie
+    fab.classList.toggle('squeezed', trip || (!!pl && sheetTop - top < fab.offsetHeight + 30));
   }
 }
 addEventListener('resize', () => requestAnimationFrame(updateSheetVar));
@@ -926,10 +930,11 @@ function updatePlanner() {
     : `${state.arriveBy ? 'Przyjazd do' : 'Od'} ${w.toDateString() === new Date().toDateString() ? '' : w.toLocaleDateString('pl-PL', { day: 'numeric', month: 'short' }) + ' '}${fmtClock(w)}`;
   $('#pl-time').classList.toggle('active', !!w);
   document.body.classList.toggle('planning', !!state.dest);
-  requestAnimationFrame(() => {
-    const e = $('#planner'), h = e.offsetTop + e.offsetHeight; // z układu: w trakcie wjazdu karta jest jeszcze nad ekranem
-    document.documentElement.style.setProperty('--planner-b', h + 'px');
-  });
+  requestAnimationFrame(updatePlannerVar);
+}
+function updatePlannerVar() {
+  const e = $('#planner'), h = e.offsetTop + e.offsetHeight; // z układu: w trakcie wjazdu karta jest jeszcze nad ekranem
+  document.documentElement.style.setProperty('--planner-b', h + 'px');
 }
 
 function clearPlan() {

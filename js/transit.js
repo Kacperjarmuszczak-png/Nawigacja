@@ -717,6 +717,7 @@ function openTrip(it) {
   updateStatus();
   $('#trip-chain').innerHTML = chainHtml(it);
   renderTimeline(it);
+  $('#sheet-trip').classList.remove('big');
   if (typeof renderLeaveCard === 'function') renderLeaveCard(it);
   if (typeof showDestWeather === 'function') showDestWeather('#trip-wx', it.end, it);
   showSheet('#sheet-trip');
@@ -801,8 +802,28 @@ $('#trip-back').addEventListener('click', () => {
   state.trip = null;
   updateStatus();
   showSheet('#sheet-transit');
-  if (lastItins[0]) setTransitOnMap(lastItins[0]);
+  if (lastItins[0]) { setTransitOnMap(lastItins[0]); fitTrip(lastItins[0]); }
 });
+// Karta połączenia jest niska, żeby było widać mapę. Dotknięcie albo pociągnięcie nagłówka
+// w górę powiększa plan podróży, w dół – znowu pokazuje mapę.
+{
+  const sh = $('#sheet-trip');
+  let y0 = null, swiped = false;
+  const size = (big) => {
+    if (sh.classList.contains('big') === big) return;
+    sh.classList.toggle('big', big);
+    if (state.trip) fitTrip(state.trip);
+  };
+  [sh.querySelector('.grabber'), sh.querySelector('.route-head')].forEach((el) => {
+    el.addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; swiped = false; }, { passive: true });
+    el.addEventListener('touchmove', (e) => {
+      if (y0 == null) return;
+      const d = e.touches[0].clientY - y0;
+      if (Math.abs(d) > 24) { y0 = null; swiped = true; size(d < 0); }
+    }, { passive: true });
+    el.addEventListener('click', (e) => { if (!swiped && !e.target.closest('button')) size(!sh.classList.contains('big')); });
+  });
+}
 $('#trip-go').addEventListener('click', () => startTransitNav(false));
 $('#trip-sim').addEventListener('click', () => startTransitNav(true));
 
